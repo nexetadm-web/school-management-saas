@@ -24,10 +24,23 @@ export default function SignupPage() {
   const [city, setCity] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const passwordChecks = {
+    minLength: password.length >= 8,
+    hasUpper: /[A-Z]/.test(password),
+    hasLower: /[a-z]/.test(password),
+    hasNumber: /[0-9]/.test(password),
+  };
+  const isPasswordValid =
+    passwordChecks.minLength &&
+    passwordChecks.hasUpper &&
+    passwordChecks.hasLower &&
+    passwordChecks.hasNumber;
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,8 +49,16 @@ export default function SignupPage() {
     setSuccessMsg(null);
 
     try {
-      if (!schoolName || !email || !password) {
+      if (!schoolName.trim() || !email.trim() || !password) {
         throw new Error("School name, email, and password are required.");
+      }
+      if (!isPasswordValid) {
+        throw new Error(
+          "Password must be at least 8 characters and include uppercase, lowercase, and a number."
+        );
+      }
+      if (password !== confirmPassword) {
+        throw new Error("Passwords do not match.");
       }
 
       // 1. Create entry in schools table
@@ -79,7 +100,7 @@ export default function SignupPage() {
       setSuccessMsg("Account & School created successfully! Redirecting to dashboard...");
       
       setTimeout(() => {
-        router.push("/");
+        router.push("/dashboard");
       }, 1500);
     } catch (err: any) {
       console.error("Signup error:", err);
@@ -136,7 +157,7 @@ export default function SignupPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Oxford Public Academy"
+                  placeholder="e.g. Al-Falah Model School"
                   value={schoolName}
                   onChange={(e) => setSchoolName(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-white/[0.05] border border-white/10 rounded-2xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/60 focus:ring-1 focus:ring-purple-500/60 transition-all"
@@ -152,7 +173,7 @@ export default function SignupPage() {
                 <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
                   type="text"
-                  placeholder="e.g. New York or London"
+                  placeholder="e.g. Lahore, Karachi, or Islamabad"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full pl-10 pr-4 py-2.5 bg-white/[0.05] border border-white/10 rounded-2xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/60 focus:ring-1 focus:ring-purple-500/60 transition-all"
@@ -192,6 +213,37 @@ export default function SignupPage() {
                   className="w-full pl-10 pr-4 py-2.5 bg-white/[0.05] border border-white/10 rounded-2xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/60 focus:ring-1 focus:ring-purple-500/60 transition-all"
                 />
               </div>
+              <div className="mt-2 grid grid-cols-2 gap-1 text-[11px] text-slate-400">
+                <span className={passwordChecks.minLength ? "text-emerald-400" : ""}>
+                  • 8+ characters
+                </span>
+                <span className={passwordChecks.hasUpper ? "text-emerald-400" : ""}>
+                  • 1 uppercase letter
+                </span>
+                <span className={passwordChecks.hasLower ? "text-emerald-400" : ""}>
+                  • 1 lowercase letter
+                </span>
+                <span className={passwordChecks.hasNumber ? "text-emerald-400" : ""}>
+                  • 1 number
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                Confirm Password *
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                <input
+                  type="password"
+                  required
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 bg-white/[0.05] border border-white/10 rounded-2xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/60 focus:ring-1 focus:ring-purple-500/60 transition-all"
+                />
+              </div>
             </div>
 
             <button
@@ -213,7 +265,13 @@ export default function SignupPage() {
             </button>
           </form>
 
-          <div className="text-center pt-2 border-t border-white/10">
+          <div className="text-center pt-2 border-t border-white/10 space-y-2">
+            <p className="text-[11px] text-slate-500">
+              By registering, you agree to our{" "}
+              <Link href="/terms" className="text-purple-400 hover:underline">Terms</Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="text-purple-400 hover:underline">Privacy Policy</Link>.
+            </p>
             <p className="text-xs text-slate-400">
               Already have a school account?{" "}
               <Link

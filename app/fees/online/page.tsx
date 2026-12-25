@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { useSchool } from "@/lib/school-context";
+import { useSchool, hasConfiguredPaymentAccounts, isDummyPaymentValue } from "@/lib/school-context";
 import { supabase } from "@/lib/supabase";
 import QRCode from "qrcode";
 import {
@@ -68,18 +68,35 @@ export default function OnlineFeesVerificationPage() {
     transaction_id: "",
     amount: "2500",
     method: "easypaisa" as OnlinePayment["method"],
-    sender_phone: "03001234567",
+    sender_phone: "",
+  });
+
+  const accountsConfigured = hasConfiguredPaymentAccounts({
+    easypaisaNo,
+    jazzcashNo,
+    bankAccount,
   });
 
   useEffect(() => {
     loadPayments();
-    generateSampleQr();
-  }, [schoolId, easypaisaNo, jazzcashNo]);
+    if (accountsConfigured) {
+      generateSampleQr();
+    } else {
+      setSchoolQrUrl("");
+    }
+  }, [schoolId, easypaisaNo, jazzcashNo, bankAccount, accountsConfigured]);
 
   const generateSampleQr = async () => {
     try {
-      const qrData = `PAYMENT TO: ${schoolName}\nEASYPAISA: ${easypaisaNo}\nJAZZCASH: ${jazzcashNo}\nBANK: ${bankName} (${bankAccount})\nTITLE: ${easypaisaTitle}`;
-      const url = await QRCode.toDataURL(qrData, { width: 180, margin: 1 });
+      const lines: string[] = [`PAYMENT TO: ${schoolName || "School"}`];
+      if (!isDummyPaymentValue(easypaisaNo)) lines.push(`EASYPAISA: ${easypaisaNo} (${easypaisaTitle || schoolName})`);
+      if (!isDummyPaymentValue(jazzcashNo)) lines.push(`JAZZCASH: ${jazzcashNo} (${jazzcashTitle || schoolName})`);
+      if (!isDummyPaymentValue(bankAccount)) lines.push(`BANK: ${bankName || "Bank"} - ${bankAccount} (${bankTitle || schoolName})`);
+      if (lines.length <= 1) {
+        setSchoolQrUrl("");
+        return;
+      }
+      const url = await QRCode.toDataURL(lines.join("\n"), { width: 180, margin: 1 });
       setSchoolQrUrl(url);
     } catch (e) {}
   };
@@ -116,51 +133,7 @@ export default function OnlineFeesVerificationPage() {
           }))
         );
       } else {
-        // Fallback default sample data
-        setPayments([
-          {
-            id: "1",
-            school_id: schoolId || 1,
-            student_id: "101",
-            student_name: "Muhammad Abdullah",
-            student_class: "Class 10",
-            challan_no: "CH-2026-101",
-            transaction_id: "EP-982341209",
-            amount: 2500,
-            method: "easypaisa",
-            sender_phone: "03001234567",
-            status: "pending",
-            created_at: new Date().toISOString(),
-          },
-          {
-            id: "2",
-            school_id: schoolId || 1,
-            student_id: "102",
-            student_name: "Fatima Noor",
-            student_class: "Class 8",
-            challan_no: "CH-2026-102",
-            transaction_id: "JC-554411982",
-            amount: 2200,
-            method: "jazzcash",
-            sender_phone: "03019876543",
-            status: "verified",
-            created_at: new Date(Date.now() - 86400000).toISOString(),
-          },
-          {
-            id: "3",
-            school_id: schoolId || 1,
-            student_id: "103",
-            student_name: "Ali Hassan",
-            student_class: "Class 9",
-            challan_no: "CH-2026-103",
-            transaction_id: "HBL-887712390",
-            amount: 3000,
-            method: "bank",
-            sender_phone: "03055554433",
-            status: "verified",
-            created_at: new Date(Date.now() - 172800000).toISOString(),
-          },
-        ]);
+        setPayments([]);
       }
     } catch (e) {
       console.error(e);
@@ -232,7 +205,7 @@ export default function OnlineFeesVerificationPage() {
       transaction_id: "",
       amount: "2500",
       method: "easypaisa",
-      sender_phone: "03001234567",
+      sender_phone: "",
     });
 
     try {
@@ -287,7 +260,7 @@ export default function OnlineFeesVerificationPage() {
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <Link
-                href="/"
+                href="/dashboard"
                 className="text-xs bg-white text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center gap-1 shadow-sm font-medium"
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> ڈیش بورڈ (Dashboard)
@@ -301,7 +274,7 @@ export default function OnlineFeesVerificationPage() {
               آن لائن فیس وصولی و تصدیق (EasyPaisa & JazzCash Fee Verification)
             </h1>
             <p className="text-xs md:text-sm text-slate-500 mt-0.5">
-              {schoolName} — EasyPaisa، JazzCash اور Bank کی فیس کی بذریعہ Transaction ID فوری تصدیق
+              {schoolName || "Configure your school profile in Settings"} — EasyPaisa، JazzCash اور Bank کی فیس کی بذریعہ Transaction ID تصدیق
             </p>
           </div>
 
@@ -323,38 +296,66 @@ export default function OnlineFeesVerificationPage() {
 
         {/* School Online Accounts & QR Banner */}
         <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-6 rounded-2xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="space-y-3">
+          <div className="space-y-3 w-full">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+              <span className={`w-2.5 h-2.5 rounded-full ${accountsConfigured ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+              <span className={`text-xs font-bold uppercase tracking-wider ${accountsConfigured ? "text-emerald-400" : "text-amber-300"}`}>
                 Official School Fee Receiving Accounts
               </span>
             </div>
-            <h2 className="text-xl md:text-2xl font-black text-white">{schoolName}</h2>
+            <h2 className="text-xl md:text-2xl font-black text-white">
+              {schoolName || "School Name Not Set — Please update in Settings"}
+            </h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-              <div className="bg-white/10 p-3 rounded-xl border border-white/15">
-                <div className="text-[10px] text-emerald-300 font-bold">EasyPaisa Account</div>
-                <div className="text-sm font-black font-mono mt-0.5">{easypaisaNo}</div>
-                <div className="text-[10px] opacity-80 truncate">Title: {easypaisaTitle}</div>
+            {!accountsConfigured ? (
+              <div className="bg-amber-500/15 border border-amber-400/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-amber-200">
+                    Payment accounts not set up yet
+                  </p>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Please enter your school&apos;s EasyPaisa, JazzCash, or Bank account details in Settings before collecting online fees.
+                  </p>
+                </div>
+                <Link
+                  href="/settings"
+                  className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs hover:bg-amber-300 transition shrink-0 text-center"
+                >
+                  Set Up Payment Accounts
+                </Link>
               </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
+                {!isDummyPaymentValue(easypaisaNo) && (
+                  <div className="bg-white/10 p-3 rounded-xl border border-white/15">
+                    <div className="text-[10px] text-emerald-300 font-bold">EasyPaisa Account</div>
+                    <div className="text-sm font-black font-mono mt-0.5">{easypaisaNo}</div>
+                    <div className="text-[10px] opacity-80 truncate">Title: {easypaisaTitle || schoolName}</div>
+                  </div>
+                )}
 
-              <div className="bg-white/10 p-3 rounded-xl border border-white/15">
-                <div className="text-[10px] text-rose-300 font-bold">JazzCash Account</div>
-                <div className="text-sm font-black font-mono mt-0.5">{jazzcashNo}</div>
-                <div className="text-[10px] opacity-80 truncate">Title: {jazzcashTitle}</div>
-              </div>
+                {!isDummyPaymentValue(jazzcashNo) && (
+                  <div className="bg-white/10 p-3 rounded-xl border border-white/15">
+                    <div className="text-[10px] text-rose-300 font-bold">JazzCash Account</div>
+                    <div className="text-sm font-black font-mono mt-0.5">{jazzcashNo}</div>
+                    <div className="text-[10px] opacity-80 truncate">Title: {jazzcashTitle || schoolName}</div>
+                  </div>
+                )}
 
-              <div className="bg-white/10 p-3 rounded-xl border border-white/15">
-                <div className="text-[10px] text-blue-300 font-bold">Bank Account / IBAN</div>
-                <div className="text-sm font-black truncate mt-0.5">{bankName}</div>
-                <div className="text-[10px] font-mono opacity-80 truncate">{bankAccount}</div>
+                {!isDummyPaymentValue(bankAccount) && (
+                  <div className="bg-white/10 p-3 rounded-xl border border-white/15">
+                    <div className="text-[10px] text-blue-300 font-bold">Bank Account / IBAN</div>
+                    <div className="text-sm font-black truncate mt-0.5">{bankName || "Bank Account"}</div>
+                    <div className="text-[10px] font-mono opacity-80 truncate">{bankAccount}</div>
+                    {bankTitle && <div className="text-[10px] opacity-80 truncate">Title: {bankTitle}</div>}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
           </div>
 
-          {/* QR Code */}
-          {schoolQrUrl && (
+          {/* QR Code (only when accounts are configured) */}
+          {accountsConfigured && schoolQrUrl && (
             <div className="bg-white p-3 rounded-2xl border-4 border-yellow-400/40 shadow-lg text-center shrink-0">
               <img src={schoolQrUrl} alt="Fee QR" className="w-28 h-28 mx-auto" />
               <span className="text-[9px] font-bold text-slate-800 block mt-1 uppercase tracking-wider">
@@ -619,7 +620,7 @@ export default function OnlineFeesVerificationPage() {
                     type="text"
                     value={form.sender_phone}
                     onChange={(e) => setForm({ ...form, sender_phone: e.target.value })}
-                    placeholder="0300-1234567"
+                    placeholder="03XX-XXXXXXX"
                     className="w-full p-2.5 border rounded-xl outline-none font-mono"
                   />
                 </div>

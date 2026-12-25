@@ -341,9 +341,9 @@ async function findFirstSchool(whereClause?: any) {
   }
 
   return {
-    id: "87137fe7-22f2-48dc-820d-f21d21b73686",
-    name: "Oxfors Academy",
-    slug: "oxfors-academy-8713",
+    id: "",
+    name: "",
+    slug: "",
   };
 }
 

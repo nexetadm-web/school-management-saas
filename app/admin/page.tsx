@@ -510,7 +510,7 @@ export default function SuperAdminPage() {
                 </span>
               </h2>
               <p className="text-xs text-slate-500">
-                Manage registered client schools, impersonate any tenant with 1-click, and monitor fee collections.
+                Manage registered client schools, switch tenant context, and monitor fee collections.
               </p>
             </div>
 

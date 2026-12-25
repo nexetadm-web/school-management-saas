@@ -161,12 +161,12 @@ export default function StockPredictionPage() {
                 <ChevronLeft className="w-3.5 h-3.5" /> سٹور مینجمنٹ (Stock)
               </Link>
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">
-                AI Stock Forecaster
+                Stock Forecaster
               </span>
             </div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
               <Sparkles className="w-7 h-7 text-purple-600" />
-              مصنوعی ذہانت سٹاک تخمینہ و پریڈکشن (AI Stock Consumption Forecaster)
+              سٹاک تخمینہ و الرٹس (Stock Consumption Forecaster)
             </h1>
             <p className="text-xs md:text-sm text-slate-500 mt-0.5">
               {schoolName} — گزشتہ 3 ماہ کے اخراجات کی بنیاد پر سامان کے ختم ہونے کی پیشگوئی اور الرٹس

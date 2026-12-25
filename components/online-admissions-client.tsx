@@ -337,7 +337,7 @@ export default function OnlineAdmissionsClient({
         <div class="card">
           <div class="badge">آن لائن داخلہ جاری ہے • سیشن 2026-2027</div>
           <h1>${school.name}</h1>
-          <p class="info">${school.address || "Main Campus"} &bull; رابطہ: ${school.phone || "+92 300 1234567"}</p>
+          <p class="info">${school.address || ""}${school.phone ? ` &bull; رابطہ: ${school.phone}` : ""}</p>
           <div class="qr-box">
             <img src="${qrCodeDataUrl}" width="260" height="260" alt="Admission QR Code" />
           </div>

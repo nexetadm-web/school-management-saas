@@ -271,7 +271,7 @@ export default function FeesReminderPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-500 hidden sm:block">
-                Auto-generate personalized Urdu/English fee notices with 1-click WhatsApp delivery
+                Auto-generate personalized Urdu/English fee notices with WhatsApp delivery
               </p>
             </div>
           </div>

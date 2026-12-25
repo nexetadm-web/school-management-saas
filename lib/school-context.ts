@@ -54,8 +54,38 @@ export interface ActiveSchoolContext {
 
 import { getCurrentSchool } from "./getCurrentSchool";
 
-const DEFAULT_FALLBACK_NAME = "Registered School System";
+const DEFAULT_FALLBACK_NAME = "";
 const EVENT_NAME = "oa-school-changed";
+
+export function isDummyPaymentValue(val?: string | null): boolean {
+  if (!val) return true;
+  const v = val.trim().toLowerCase();
+  if (!v) return true;
+  const dummyList = [
+    "0300-1234567",
+    "03001234567",
+    "+92 300 1234567",
+    "0301-7654321",
+    "03017654321",
+    "pk00mezn0000001234567890",
+    "pk00habb0000001234567890",
+    "pk92mezn00012345678901",
+    "registered school system",
+  ];
+  return dummyList.includes(v);
+}
+
+export function hasConfiguredPaymentAccounts(ctx: {
+  easypaisaNo?: string | null;
+  jazzcashNo?: string | null;
+  bankAccount?: string | null;
+}): boolean {
+  return (
+    !isDummyPaymentValue(ctx.easypaisaNo) ||
+    !isDummyPaymentValue(ctx.jazzcashNo) ||
+    !isDummyPaymentValue(ctx.bankAccount)
+  );
+}
 
 export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext> {
   let userEmail: string | null = null;
@@ -101,12 +131,12 @@ export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext>
   let selectedPrincipal = "";
   let selectedCity = "";
   let selectedLogo: string | null = null;
-  let easypaisaNo = "0300-1234567";
+  let easypaisaNo = "";
   let easypaisaTitle = "";
-  let jazzcashNo = "0301-7654321";
+  let jazzcashNo = "";
   let jazzcashTitle = "";
-  let bankName = "Habib Bank Limited (HBL)";
-  let bankAccount = "PK00HABB0000001234567890";
+  let bankName = "";
+  let bankAccount = "";
   let bankTitle = "";
 
   // 1. Single source of truth: resolve strictly via Supabase auth & DB
@@ -154,18 +184,18 @@ export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext>
     if (found) {
       selectedName = found.name || DEFAULT_FALLBACK_NAME;
       selectedCity = found.city || "";
-      selectedAddress = found.address || (found.city ? `Campus, ${found.city}` : "School Campus");
-      selectedPhone = found.phone || "";
-      selectedEmail = found.email || "";
+      selectedAddress = found.address || "";
+      selectedPhone = found.phone && !isDummyPaymentValue(found.phone) ? found.phone : "";
+      selectedEmail = found.email && found.email.toLowerCase() !== "school@example.com" ? found.email : "";
       selectedPrincipal = found.principal_name || "";
       selectedLogo = found.logo_url || null;
-      if (found.easypaisa_no) easypaisaNo = found.easypaisa_no;
-      if (found.easypaisa_title) easypaisaTitle = found.easypaisa_title;
-      if (found.jazzcash_no) jazzcashNo = found.jazzcash_no;
-      if (found.jazzcash_title) jazzcashTitle = found.jazzcash_title;
+      if (found.easypaisa_no && !isDummyPaymentValue(found.easypaisa_no)) easypaisaNo = found.easypaisa_no;
+      if (found.easypaisa_title && !isDummyPaymentValue(found.easypaisa_title)) easypaisaTitle = found.easypaisa_title;
+      if (found.jazzcash_no && !isDummyPaymentValue(found.jazzcash_no)) jazzcashNo = found.jazzcash_no;
+      if (found.jazzcash_title && !isDummyPaymentValue(found.jazzcash_title)) jazzcashTitle = found.jazzcash_title;
       if (found.bank_name) bankName = found.bank_name;
-      if (found.bank_account) bankAccount = found.bank_account;
-      if (found.bank_title) bankTitle = found.bank_title;
+      if (found.bank_account && !isDummyPaymentValue(found.bank_account)) bankAccount = found.bank_account;
+      if (found.bank_title && !isDummyPaymentValue(found.bank_title)) bankTitle = found.bank_title;
     }
   }
 
@@ -182,20 +212,20 @@ export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext>
         if (custom.principal_name) selectedPrincipal = custom.principal_name;
         if (custom.city) selectedCity = custom.city;
         if (custom.logo_url !== undefined) selectedLogo = custom.logo_url;
-        if (custom.easypaisa_no) easypaisaNo = custom.easypaisa_no;
-        if (custom.easypaisa_title) easypaisaTitle = custom.easypaisa_title;
-        if (custom.jazzcash_no) jazzcashNo = custom.jazzcash_no;
-        if (custom.jazzcash_title) jazzcashTitle = custom.jazzcash_title;
-        if (custom.bank_name) bankName = custom.bank_name;
-        if (custom.bank_account) bankAccount = custom.bank_account;
-        if (custom.bank_title) bankTitle = custom.bank_title;
+        if (custom.easypaisa_no !== undefined) easypaisaNo = !isDummyPaymentValue(custom.easypaisa_no) ? custom.easypaisa_no : "";
+        if (custom.easypaisa_title !== undefined) easypaisaTitle = !isDummyPaymentValue(custom.easypaisa_title) ? custom.easypaisa_title : "";
+        if (custom.jazzcash_no !== undefined) jazzcashNo = !isDummyPaymentValue(custom.jazzcash_no) ? custom.jazzcash_no : "";
+        if (custom.jazzcash_title !== undefined) jazzcashTitle = !isDummyPaymentValue(custom.jazzcash_title) ? custom.jazzcash_title : "";
+        if (custom.bank_name !== undefined) bankName = custom.bank_name || "";
+        if (custom.bank_account !== undefined) bankAccount = !isDummyPaymentValue(custom.bank_account) ? custom.bank_account : "";
+        if (custom.bank_title !== undefined) bankTitle = !isDummyPaymentValue(custom.bank_title) ? custom.bank_title : "";
       } catch (e) {}
     }
   }
 
-  if (!easypaisaTitle) easypaisaTitle = selectedName;
-  if (!jazzcashTitle) jazzcashTitle = selectedName;
-  if (!bankTitle) bankTitle = selectedName;
+  if (easypaisaNo && !easypaisaTitle) easypaisaTitle = selectedName;
+  if (jazzcashNo && !jazzcashTitle) jazzcashTitle = selectedName;
+  if (bankAccount && !bankTitle) bankTitle = selectedName;
 
   const foundItem = schoolsList.find((s) => String(s.id) === String(selectedId));
   const autoSlug = (foundItem && (foundItem as any).slug)
@@ -276,20 +306,20 @@ export function useSchool() {
     return {
       schoolId: null,
       schoolName: DEFAULT_FALLBACK_NAME,
-      schoolSlug: "registered-school",
-      schoolAddress: "School Campus",
+      schoolSlug: "",
+      schoolAddress: "",
       schoolPhone: "",
       schoolEmail: "",
       schoolPrincipal: "",
       schoolCity: "",
       schoolLogo: null,
-      easypaisaNo: "0300-1234567",
-      easypaisaTitle: DEFAULT_FALLBACK_NAME,
-      jazzcashNo: "0301-7654321",
-      jazzcashTitle: DEFAULT_FALLBACK_NAME,
-      bankName: "Habib Bank Limited",
-      bankAccount: "PK00HABB0000001234567890",
-      bankTitle: DEFAULT_FALLBACK_NAME,
+      easypaisaNo: "",
+      easypaisaTitle: "",
+      jazzcashNo: "",
+      jazzcashTitle: "",
+      bankName: "",
+      bankAccount: "",
+      bankTitle: "",
       schoolInitials: "SC",
       isSuperAdmin: false,
       currentUserEmail: null,
@@ -375,29 +405,29 @@ export function useSchool() {
       broadcastSchoolUpdate(newContext);
     }
 
-    // 2. Background DB Sync
-    try {
-      await supabase
-        .from("schools")
-        .update({
-          name: updatedSchoolObj.name,
-          city: updatedSchoolObj.city,
-          address: updatedSchoolObj.address,
-          phone: updatedSchoolObj.phone,
-          email: updatedSchoolObj.email,
-          principal_name: updatedSchoolObj.principal_name,
-          logo_url: updatedSchoolObj.logo_url,
-          easypaisa_no: updatedSchoolObj.easypaisa_no,
-          easypaisa_title: updatedSchoolObj.easypaisa_title,
-          jazzcash_no: updatedSchoolObj.jazzcash_no,
-          jazzcash_title: updatedSchoolObj.jazzcash_title,
-          bank_name: updatedSchoolObj.bank_name,
-          bank_account: updatedSchoolObj.bank_account,
-          bank_title: updatedSchoolObj.bank_title,
-        })
-        .eq("id", activeId);
-    } catch (err) {
-      console.error("DB update error (persisted in local cache):", err);
+    // 2. DB Sync
+    const { error: dbError } = await supabase
+      .from("schools")
+      .update({
+        name: updatedSchoolObj.name,
+        city: updatedSchoolObj.city,
+        address: updatedSchoolObj.address,
+        phone: updatedSchoolObj.phone,
+        email: updatedSchoolObj.email,
+        principal_name: updatedSchoolObj.principal_name,
+        logo_url: updatedSchoolObj.logo_url,
+        easypaisa_no: updatedSchoolObj.easypaisa_no || null,
+        easypaisa_title: updatedSchoolObj.easypaisa_title || null,
+        jazzcash_no: updatedSchoolObj.jazzcash_no || null,
+        jazzcash_title: updatedSchoolObj.jazzcash_title || null,
+        bank_name: updatedSchoolObj.bank_name || null,
+        bank_account: updatedSchoolObj.bank_account || null,
+        bank_title: updatedSchoolObj.bank_title || null,
+      })
+      .eq("id", activeId);
+    if (dbError) {
+      console.error("DB update error:", dbError);
+      throw new Error(dbError.message || "Failed to save settings to database.");
     }
   };
 

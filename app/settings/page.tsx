@@ -77,12 +77,12 @@ export default function SchoolSettingsPage() {
       principal_name: schoolPrincipal || "",
       logo_url: schoolLogo || "",
       easypaisa_no: easypaisaNo || "",
-      easypaisa_title: easypaisaTitle || schoolName || "",
+      easypaisa_title: easypaisaTitle || "",
       jazzcash_no: jazzcashNo || "",
-      jazzcash_title: jazzcashTitle || schoolName || "",
-      bank_name: bankName || "Habib Bank Limited",
+      jazzcash_title: jazzcashTitle || "",
+      bank_name: bankName || "",
       bank_account: bankAccount || "",
-      bank_title: bankTitle || schoolName || "",
+      bank_title: bankTitle || "",
     });
   }, [
     schoolName,
@@ -138,13 +138,13 @@ export default function SchoolSettingsPage() {
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <Link
-                href="/"
+                href="/dashboard"
                 className="text-xs bg-white text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center gap-1 shadow-sm font-medium"
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> ڈیش بورڈ (Dashboard)
               </Link>
               <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
-                100% Dynamic Brand Engine
+                School Branding & Accounts
               </span>
             </div>
             <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
@@ -159,7 +159,7 @@ export default function SchoolSettingsPage() {
           {savedSuccess && (
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold shadow-sm animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              تبدیلیاں فوراً محفوظ ہو گئیں! (Instantly Applied Everywhere)
+              تبدیلیاں محفوظ ہو گئیں! (Settings Saved)
             </div>
           )}
         </div>
@@ -206,15 +206,15 @@ export default function SchoolSettingsPage() {
             </div>
             <div>
               <span className="opacity-75">EasyPaisa:</span>{" "}
-              <span className="font-mono font-bold text-white">{form.easypaisa_no || "0300-XXXXXXX"}</span>
+              <span className="font-mono font-bold text-white">{form.easypaisa_no || "Not set"}</span>
             </div>
             <div>
               <span className="opacity-75">JazzCash:</span>{" "}
-              <span className="font-mono font-bold text-white">{form.jazzcash_no || "0301-XXXXXXX"}</span>
+              <span className="font-mono font-bold text-white">{form.jazzcash_no || "Not set"}</span>
             </div>
             <div>
               <span className="opacity-75">Bank:</span>{" "}
-              <span className="font-bold text-white">{form.bank_name}</span>
+              <span className="font-bold text-white">{form.bank_name || "Not set"}</span>
             </div>
           </div>
         </div>
@@ -277,7 +277,7 @@ export default function SchoolSettingsPage() {
                   type="text"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                  placeholder="e.g. 0300-1234567"
+                  placeholder="e.g. 03XX-XXXXXXX"
                   className="w-full p-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                 />
               </div>
@@ -303,7 +303,7 @@ export default function SchoolSettingsPage() {
                   type="text"
                   value={form.logo_url}
                   onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
-                  placeholder="https://example.com/logo.png (خالی چھوڑنے پر خودکار مونوگرام بن جائے گا)"
+                  placeholder="https://your-school-domain.com/logo.png (خالی چھوڑنے پر خودکار مونوگرام بن جائے گا)"
                   className="w-full p-2.5 text-xs border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
                 />
                 <p className="text-[10px] text-slate-400 mt-1">
@@ -410,7 +410,7 @@ export default function SchoolSettingsPage() {
                     type="text"
                     value={form.bank_account}
                     onChange={(e) => setForm({ ...form, bank_account: e.target.value })}
-                    placeholder="PK00MEZN0000000000"
+                    placeholder="PKXX MEZN XXXX XXXX XXXX XXXX"
                     className="w-full p-2 text-xs border border-blue-200 rounded-lg outline-none font-mono"
                   />
                 </div>
@@ -433,7 +433,7 @@ export default function SchoolSettingsPage() {
           {/* Submit Button */}
           <div className="flex items-center justify-end gap-3 pt-2">
             <Link
-              href="/"
+              href="/dashboard"
               className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-100 text-xs transition"
             >
               منسوخ کریں (Cancel)
@@ -451,7 +451,7 @@ export default function SchoolSettingsPage() {
               ) : (
                 <>
                   <Save className="w-4 h-4" />
-                  سیٹنگز محفوظ کریں (Save Profile Instantly)
+                  سیٹنگز محفوظ کریں (Save Settings)
                 </>
               )}
             </button>

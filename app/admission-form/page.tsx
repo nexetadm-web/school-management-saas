@@ -430,7 +430,7 @@ function AdmissionFormComponent() {
                 <input
                   type="tel"
                   required
-                  placeholder="0300-1234567"
+                  placeholder="03XX-XXXXXXX"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                   className="w-full pr-10 pl-3 py-3 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-indigo-600 focus:outline-none transition-all text-slate-900 font-mono"

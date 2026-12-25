@@ -38,11 +38,11 @@ function AdmissionFormContent() {
 
   // Dynamic School Details
   const [schoolInfo, setSchoolInfo] = useState({
-    id: schoolParam || "87137fe7-22f2-48dc-820d-f21d21b73686",
-    name: "OA Smart School System",
-    city: "Pakistan",
-    address: "Main Campus, Education Road",
-    phone: "+92 300 1234567",
+    id: schoolParam || "",
+    name: "",
+    city: "",
+    address: "",
+    phone: "",
     logo_url: null as string | null,
   });
 
@@ -50,14 +50,19 @@ function AdmissionFormContent() {
   const [formData, setFormData] = useState({
     student_name: "",
     father_name: "",
-    dob: "15-05-2019",
+    mother_name: "",
+    mother_phone: "",
+    b_form: "",
+    dob: "",
     gender: "Male",
     class_applying: "1st",
     previous_school: "",
     phone: "",
     address: "",
     photo_url: "",
+    website: "", // anti-spam honeypot
   });
+  const [privacyConsent, setPrivacyConsent] = useState(false);
 
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -85,10 +90,10 @@ function AdmissionFormContent() {
           const s = data[0];
           setSchoolInfo({
             id: s.id,
-            name: s.name,
-            city: s.city || "Sillanwali",
-            address: s.address || `${s.city || "Main Campus"}, Education Road`,
-            phone: s.phone || "+92 300 1234567",
+            name: s.name || "",
+            city: s.city || "",
+            address: s.address || "",
+            phone: s.phone || "",
             logo_url: s.logo_url || null,
           });
         } else if (schoolParam) {
@@ -129,8 +134,25 @@ function AdmissionFormContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Anti-spam honeypot check
+    if (formData.website.trim() !== "") {
+      showToast("error", "Submission blocked.");
+      return;
+    }
+
     if (!formData.student_name.trim() || !formData.father_name.trim() || !formData.phone.trim()) {
       showToast("error", "Please fill in all required fields (Name, Father Name, Phone).");
+      return;
+    }
+
+    const cleanedPhone = formData.phone.replace(/[\s-]/g, "");
+    if (!/^(\+92|92|0)3[0-9]{9}$/.test(cleanedPhone)) {
+      showToast("error", "Please enter a valid Pakistani mobile number (e.g. 03XX-XXXXXXX).");
+      return;
+    }
+
+    if (!privacyConsent) {
+      showToast("error", "Please accept the privacy consent before submitting.");
       return;
     }
 
@@ -142,6 +164,9 @@ function AdmissionFormContent() {
         school_id: schoolInfo.id,
         student_name: formData.student_name.trim(),
         father_name: formData.father_name.trim(),
+        mother_name: formData.mother_name.trim() || null,
+        mother_phone: formData.mother_phone.trim() || null,
+        b_form: formData.b_form.trim() || null,
         dob: formData.dob,
         gender: formData.gender,
         class_applying: formData.class_applying,
@@ -348,14 +373,19 @@ function AdmissionFormContent() {
                   setFormData({
                     student_name: "",
                     father_name: "",
-                    dob: "15-05-2019",
+                    mother_name: "",
+                    mother_phone: "",
+                    b_form: "",
+                    dob: "",
                     gender: "Male",
                     class_applying: "1st",
                     previous_school: "",
                     phone: "",
                     address: "",
                     photo_url: "",
+                    website: "",
                   });
+                  setPrivacyConsent(false);
                   setPhotoPreview(null);
                 }}
                 className="text-xs text-indigo-600 font-bold hover:underline cursor-pointer"
@@ -444,14 +474,52 @@ function AdmissionFormContent() {
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Date of Birth (DD-MM-YYYY) <span className="text-rose-500">*</span>
+                  Date of Birth <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={formData.dob}
+                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:bg-white focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Student B-Form / CNIC
                 </label>
                 <input
                   type="text"
-                  required
-                  placeholder="DD-MM-YYYY"
-                  value={formData.dob}
-                  onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
+                  placeholder="XXXXX-XXXXXXX-X"
+                  value={formData.b_form}
+                  onChange={(e) => setFormData({ ...formData, b_form: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:bg-white focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Mother&apos;s Name
+                </label>
+                <input
+                  type="text"
+                  placeholder="Mother full name"
+                  value={formData.mother_name}
+                  onChange={(e) => setFormData({ ...formData, mother_name: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 block mb-1">
+                  Mother&apos;s Contact Phone
+                </label>
+                <input
+                  type="tel"
+                  placeholder="03XX-XXXXXXX"
+                  value={formData.mother_phone}
+                  onChange={(e) => setFormData({ ...formData, mother_phone: e.target.value })}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:bg-white focus:border-indigo-500"
                 />
               </div>
@@ -494,7 +562,7 @@ function AdmissionFormContent() {
                 <input
                   type="text"
                   required
-                  placeholder="03001234567"
+                  placeholder="03XX-XXXXXXX"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:outline-none focus:bg-white focus:border-indigo-500"
@@ -525,6 +593,36 @@ function AdmissionFormContent() {
                   onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 resize-none"
                 />
+              </div>
+              {/* Honeypot anti-spam field */}
+              <div className="hidden" aria-hidden="true">
+                <label>Website</label>
+                <input
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={formData.website}
+                  onChange={(e) => setFormData({ ...formData, website: e.target.value })}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={privacyConsent}
+                    onChange={(e) => setPrivacyConsent(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>
+                    I confirm that the above student and guardian information is accurate and consent
+                    to the school processing this admission application in accordance with the{" "}
+                    <Link href="/privacy" className="text-indigo-600 underline font-semibold">
+                      Privacy Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
               </div>
             </div>
 

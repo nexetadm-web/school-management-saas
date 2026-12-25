@@ -21,9 +21,9 @@ export function generateSchoolSlug(name: string, id?: string | number): string {
 }
 
 export function unslugify(slug: string): string {
-  if (!slug) return "Registered School System";
+  if (!slug) return "School Portal";
   const clean = slug.replace(/--+/g, "-");
   const parts = clean.split("-").filter(Boolean);
   const words = parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1));
-  return words.join(" ") || "Registered School System";
+  return words.join(" ") || "School Portal";
 }

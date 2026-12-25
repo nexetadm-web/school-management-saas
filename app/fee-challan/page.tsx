@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { resolveActiveSchoolContext } from "@/lib/school-context";
+import { resolveActiveSchoolContext, hasConfiguredPaymentAccounts, isDummyPaymentValue } from "@/lib/school-context";
 import { getTodayPKDate } from "@/lib/date-utils";
 import QRCode from "qrcode";
 import { SchoolLogo } from "@/components/school-branding";
@@ -56,8 +56,8 @@ export default function FeeChallanPage() {
   // Fee Details Customization
   const [lateFine, setLateFine] = useState<number>(100);
   const [discount, setDiscount] = useState<number>(0);
-  const [bankName, setBankName] = useState<string>("Meezan Bank / HBL / Cash Counter");
-  const [bankAccount, setBankAccount] = useState<string>("PK92MEZN00012345678901");
+  const [bankName, setBankName] = useState<string>("");
+  const [bankAccount, setBankAccount] = useState<string>("");
   const [qrMap, setQrMap] = useState<Record<string, string>>({});
 
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -90,17 +90,28 @@ export default function FeeChallanPage() {
       const studentList: Student[] = data || [];
       setStudents(studentList);
 
-      // Generate QR codes for all students
+      // Generate QR codes only when school payment accounts are configured
       const qrs: Record<string, string> = {};
-      await Promise.all(
-        studentList.map(async (st) => {
-          try {
-            const qrText = `SCHOOL_ID:${ctx.schoolId || 1}\nSTUDENT:${st.name}\nCLASS:${st.class}\nCHALLAN:CH-${st.id}-${new Date().getFullYear()}\nAMOUNT:Rs.${st.monthly_fee || 2500}\nEASYPAISA:${ctx.easypaisaNo || "0300-1234567"}\nJAZZCASH:${ctx.jazzcashNo || "0301-7654321"}\nTITLE:${ctx.easypaisaTitle || ctx.schoolName}`;
-            const qrUrl = await QRCode.toDataURL(qrText, { width: 90, margin: 1 });
-            qrs[String(st.id)] = qrUrl;
-          } catch (e) {}
-        })
-      );
+      if (hasConfiguredPaymentAccounts(ctx)) {
+        await Promise.all(
+          studentList.map(async (st) => {
+            try {
+              const parts = [
+                `SCHOOL:${ctx.schoolName || "School"}`,
+                `STUDENT:${st.name}`,
+                `CLASS:${st.class}`,
+                `CHALLAN:CH-${st.id}-${new Date().getFullYear()}`,
+                `AMOUNT:Rs.${st.monthly_fee || 0}`,
+              ];
+              if (!isDummyPaymentValue(ctx.easypaisaNo)) parts.push(`EASYPAISA:${ctx.easypaisaNo}`);
+              if (!isDummyPaymentValue(ctx.jazzcashNo)) parts.push(`JAZZCASH:${ctx.jazzcashNo}`);
+              if (!isDummyPaymentValue(ctx.bankAccount)) parts.push(`BANK:${ctx.bankAccount}`);
+              const qrUrl = await QRCode.toDataURL(parts.join("\n"), { width: 90, margin: 1 });
+              qrs[String(st.id)] = qrUrl;
+            } catch (e) {}
+          })
+        );
+      }
       setQrMap(qrs);
 
       if (studentList.length > 0) {
@@ -429,9 +440,9 @@ export default function FeeChallanPage() {
               const tuitionFee = student.monthly_fee || 2500;
               const totalBeforeDueDate = Math.max(0, tuitionFee - discount);
               const totalAfterDueDate = totalBeforeDueDate + lateFine;
-              const schoolTitle = schoolContext?.schoolName || "OA SMART SCHOOL SYSTEM";
-              const schoolAddr = schoolContext?.schoolAddress || "Main Campus, Education City, Sillanwali";
-              const schoolPh = schoolContext?.schoolPhone || "+92 300 1234567";
+              const schoolTitle = schoolContext?.schoolName || "School Name Not Set";
+              const schoolAddr = schoolContext?.schoolAddress || "";
+              const schoolPh = schoolContext?.schoolPhone || "";
 
               const copyTypes = [
                 { title: "BANK COPY", badge: "bg-slate-900 text-white" },

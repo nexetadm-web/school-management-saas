@@ -110,7 +110,7 @@ export async function getCurrentSchool(): Promise<ResolvedSchoolInfo> {
   } = await supabase.auth.getUser();
 
   const schoolId = await getCurrentSchoolId();
-  let schoolName = "Registered School";
+  let schoolName = "";
 
   if (schoolId) {
     try {

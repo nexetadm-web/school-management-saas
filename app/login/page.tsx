@@ -42,7 +42,7 @@ export default function LoginPage() {
         throw new Error(error.message || "Invalid login credentials.");
       }
 
-      router.push("/");
+      router.push("/dashboard");
     } catch (err: any) {
       console.error("Login error:", err);
       setErrorMsg(err.message || "Failed to log in.");
@@ -100,9 +100,17 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-300">
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-[11px] font-semibold text-purple-400 hover:text-purple-300 transition-colors"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
@@ -135,15 +143,33 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="text-center pt-2 border-t border-white/10">
+          <div className="text-center pt-2 border-t border-white/10 space-y-2">
             <p className="text-xs text-slate-400">
-              Don't have a school account yet?{" "}
+              Don&apos;t have a school account yet?{" "}
               <Link
                 href="/signup"
                 className="font-semibold text-purple-400 hover:text-purple-300 transition-colors"
               >
                 Register School
               </Link>
+            </p>
+            <div className="flex items-center justify-center gap-3 text-[11px] text-slate-500">
+              <Link href="/" className="hover:text-slate-300">Home</Link>
+              <span>•</span>
+              <Link href="/terms" className="hover:text-slate-300">Terms</Link>
+              <span>•</span>
+              <Link href="/privacy" className="hover:text-slate-300">Privacy</Link>
+            </div>
+            <p className="text-[11px] text-slate-400 pt-1">
+              Developed by{" "}
+              <a
+                href="https://wa.me/923400072030"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-emerald-400 hover:text-emerald-300 font-semibold"
+              >
+                Naveed Bhatti 03400072030
+              </a>
             </p>
           </div>
         </div>
