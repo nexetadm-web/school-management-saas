@@ -54,9 +54,16 @@ import {
   Bus,
   Settings,
   MessageSquare,
+  Printer,
 } from "lucide-react";
 import { SchoolLogo } from "@/components/school-branding";
 import { getSchoolInitials } from "@/lib/school-context";
+import { ThermalReceiptModal } from "@/components/thermal-receipt-modal";
+import {
+  formatReceiptDateTime,
+  getNextSequentialReceiptNo,
+  type ThermalReceiptData,
+} from "@/lib/thermal-receipt";
 import { jsPDF } from "jspdf";
 import {
   ResponsiveContainer,
@@ -192,6 +199,8 @@ export default function Home() {
   const [chartMounted, setChartMounted] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState<boolean>(false);
+  const [thermalReceipt, setThermalReceipt] = useState<ThermalReceiptData | null>(null);
+  const [thermalModalOpen, setThermalModalOpen] = useState<boolean>(false);
 
   // Lock body scroll when mobile drawer is open
   useEffect(() => {
@@ -818,7 +827,7 @@ export default function Home() {
     }
   };
 
-  const handleSaveFee = async (e: React.FormEvent) => {
+  const handleSaveFee = async (e: React.FormEvent, printAfterSave = false) => {
     e.preventDefault();
     if (isSaving) return;
     const currentSchoolId = await getActionSchoolId();
@@ -839,6 +848,8 @@ export default function Home() {
       return;
     }
     const netAmount = baseAmount - discountAmount;
+    const generatedReceiptNo =
+      feeForm.receipt_no.trim() || getNextSequentialReceiptNo(currentSchoolId, feeRecords);
 
     const fullPayload = {
       school_id: currentSchoolId,
@@ -847,7 +858,7 @@ export default function Home() {
       amount: netAmount,
       status: feeForm.status,
       payment_method: feeForm.payment_method || "cash",
-      receipt_no: feeForm.receipt_no.trim() || `REC-${Date.now().toString().slice(-6)}`,
+      receipt_no: generatedReceiptNo,
       discount: discountAmount,
       due_date: feeForm.due_date || null,
     };
@@ -880,7 +891,16 @@ export default function Home() {
 
       if (error) throw error;
       if (data) {
-        setFeeRecords((prev) => [data, ...prev]);
+        const enrichedRecord: FeeRecord = {
+          ...data,
+          receipt_no: data.receipt_no || generatedReceiptNo,
+          discount: data.discount ?? discountAmount,
+          payment_method: data.payment_method || feeForm.payment_method || "cash",
+        };
+        setFeeRecords((prev) => [enrichedRecord, ...prev]);
+        if (printAfterSave) {
+          openThermalReceiptForFee(enrichedRecord, [enrichedRecord, ...feeRecords]);
+        }
       }
       showNotification("success", "Fee record created!");
       setFeeForm({
@@ -933,6 +953,59 @@ export default function Home() {
       showNotification("error", err.message || "Failed to delete fee record.");
       fetchAllData();
     }
+  };
+
+  // Open Thermal Receipt (58mm / 80mm) for Fee Payment or Fee History Reprint
+  const openThermalReceiptForFee = (fee: FeeRecord, recordsPool: FeeRecord[] = feeRecords) => {
+    const effectiveStudent = students.find((s) => s.id === fee.student_id);
+    const studentName = effectiveStudent?.name || getStudentName(fee);
+    const studentClass = effectiveStudent?.class || getStudentClass(fee) || "N/A";
+    const fatherName = effectiveStudent?.father_name || undefined;
+    const isPaid = fee.status.toLowerCase() === "paid";
+
+    let schoolAddr = "";
+    let schoolPh = "";
+    let resolvedSchoolName = schoolName || "School";
+    if (typeof window !== "undefined" && schoolId && schoolId !== "all") {
+      try {
+        const raw = localStorage.getItem(`oa_school_profile_${schoolId}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.name) resolvedSchoolName = parsed.name;
+          if (parsed.address) schoolAddr = parsed.address;
+          if (parsed.phone) schoolPh = parsed.phone;
+        }
+      } catch {}
+    }
+
+    const remainingDues = recordsPool
+      .filter((r) => r.student_id === fee.student_id && r.status.toLowerCase() !== "paid")
+      .reduce((sum, r) => sum + Number(r.amount || 0), 0);
+
+    const receiptNo =
+      fee.receipt_no && fee.receipt_no.trim()
+        ? fee.receipt_no.trim()
+        : `RCP-${String(fee.id).padStart(5, "0")}`;
+
+    setThermalReceipt({
+      receiptNo,
+      dateTime: formatReceiptDateTime(fee.created_at),
+      schoolName: resolvedSchoolName,
+      schoolAddress: schoolAddr,
+      schoolPhone: schoolPh,
+      schoolLogo,
+      studentName,
+      fatherName,
+      studentClass,
+      feeMonth: fee.month,
+      amountReceived: Number(fee.amount || 0),
+      discount: Number(fee.discount || 0),
+      remainingDues,
+      paymentMethod: fee.payment_method || "cash",
+      status: isPaid ? "paid" : "unpaid",
+      receiptType: "fee_payment",
+    });
+    setThermalModalOpen(true);
   };
 
   // Generate Professional PDF Receipt with OA branding
@@ -2752,12 +2825,23 @@ export default function Home() {
                       </select>
                     </div>
                   </div>
-                  <button
-                    type="submit"
-                    className="w-full py-2.5 px-4 rounded-lg bg-[#27ae60] hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer flex justify-center items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" /> Save Fee Entry
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="submit"
+                      disabled={isSaving}
+                      className="w-full py-2.5 px-4 rounded-lg bg-[#27ae60] hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer flex justify-center items-center gap-2 disabled:opacity-50"
+                    >
+                      <Plus className="w-4 h-4" /> Save Fee Entry
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={(e) => handleSaveFee(e as unknown as React.FormEvent, true)}
+                      className="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition-all cursor-pointer flex justify-center items-center gap-2 disabled:opacity-50"
+                    >
+                      <Printer className="w-4 h-4" /> Save &amp; Print Receipt
+                    </button>
+                  </div>
                 </form>
               </div>
 
@@ -2831,6 +2915,15 @@ export default function Home() {
                               </td>
                               <td className="py-3.5 px-4 text-right">
                                 <div className="flex items-center justify-end gap-1.5 flex-nowrap min-w-max">
+                                  {/* Thermal Receipt Print / Reprint Action */}
+                                  <button
+                                    onClick={() => openThermalReceiptForFee(rec)}
+                                    title="Print Thermal Receipt (58mm / 80mm)"
+                                    className="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-600 border border-indigo-200 flex items-center justify-center cursor-pointer transition-colors shadow-2xs"
+                                  >
+                                    <Printer className="w-3.5 h-3.5" />
+                                  </button>
+
                                   {/* PDF Receipt Action */}
                                   <button
                                     onClick={() => generateFeeReceipt(rec)}
@@ -3331,6 +3424,14 @@ export default function Home() {
         )}
         </main>
       </div>
+
+      {/* Thermal Receipt Modal (58mm / 80mm) */}
+      <ThermalReceiptModal
+        isOpen={thermalModalOpen}
+        onClose={() => setThermalModalOpen(false)}
+        receipt={thermalReceipt}
+        schoolId={schoolId}
+      />
     </div>
   );
 }

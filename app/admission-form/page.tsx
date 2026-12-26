@@ -4,6 +4,12 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { ThermalReceiptModal } from "@/components/thermal-receipt-modal";
+import {
+  formatReceiptDateTime,
+  getNextSequentialReceiptNo,
+  type ThermalReceiptData,
+} from "@/lib/thermal-receipt";
 import {
   GraduationCap,
   CheckCircle2,
@@ -56,6 +62,8 @@ function AdmissionFormComponent() {
   } | null>(null);
 
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [thermalReceipt, setThermalReceipt] = useState<ThermalReceiptData | null>(null);
+  const [thermalModalOpen, setThermalModalOpen] = useState(false);
 
   // 1. NON-BLOCKING URL SCHOOL ID RESOLUTION
   useEffect(() => {
@@ -206,6 +214,13 @@ function AdmissionFormComponent() {
             غلط داخلہ فارم لنک! براہ کرم اپنے سکول سے درست داخلہ لنک حاصل کریں۔
           </div>
         </div>
+
+        <ThermalReceiptModal
+          isOpen={thermalModalOpen}
+          onClose={() => setThermalModalOpen(false)}
+          receipt={thermalReceipt}
+          schoolId={schoolId}
+        />
       </div>
     );
   }
@@ -277,6 +292,31 @@ function AdmissionFormComponent() {
             </button>
 
             <button
+              type="button"
+              onClick={() => {
+                setThermalReceipt({
+                  receiptNo: submittedAdmission.admission_no || getNextSequentialReceiptNo(schoolId),
+                  dateTime: formatReceiptDateTime(),
+                  schoolName: submittedAdmission.school_name || schoolName,
+                  studentName: submittedAdmission.student_name,
+                  fatherName: submittedAdmission.father_name,
+                  studentClass: submittedAdmission.class,
+                  feeMonth: "Admission Fee",
+                  amountReceived: 0,
+                  discount: 0,
+                  remainingDues: 0,
+                  status: "pending",
+                  receiptType: "admission_fee",
+                });
+                setThermalModalOpen(true);
+              }}
+              className="py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Thermal (58/80mm)</span>
+            </button>
+
+            <button
               onClick={() => {
                 setSubmittedAdmission(null);
                 setFormData({
@@ -294,6 +334,13 @@ function AdmissionFormComponent() {
             </button>
           </div>
         </div>
+
+        <ThermalReceiptModal
+          isOpen={thermalModalOpen}
+          onClose={() => setThermalModalOpen(false)}
+          receipt={thermalReceipt}
+          schoolId={schoolId}
+        />
       </div>
     );
   }

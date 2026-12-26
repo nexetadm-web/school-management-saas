@@ -5,6 +5,11 @@ import Link from "next/link";
 import { useSchool } from "@/lib/school-context";
 import { SchoolLogo } from "@/components/school-branding";
 import {
+  getThermalPaperSize,
+  setThermalPaperSize,
+  type ThermalPaperSize,
+} from "@/lib/thermal-receipt";
+import {
   Building2,
   Phone,
   Mail,
@@ -20,6 +25,7 @@ import {
   RefreshCw,
   BellRing,
   Wallet,
+  Printer,
 } from "lucide-react";
 
 export default function SchoolSettingsPage() {
@@ -65,6 +71,11 @@ export default function SchoolSettingsPage() {
 
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [thermalPaperSize, setThermalPaperSizeState] = useState<ThermalPaperSize>("58mm");
+
+  useEffect(() => {
+    setThermalPaperSizeState(getThermalPaperSize(schoolId));
+  }, [schoolId]);
 
   // Sync form with current school context
   useEffect(() => {
@@ -121,6 +132,7 @@ export default function SchoolSettingsPage() {
         bank_account: form.bank_account.trim(),
         bank_title: form.bank_title.trim() || form.name.trim(),
       });
+      setThermalPaperSize(thermalPaperSize, schoolId);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 4000);
     } catch (err: any) {
@@ -427,6 +439,83 @@ export default function SchoolSettingsPage() {
                   />
                 </div>
               </div>
+            </div>
+          </div>
+
+          {/* 3. Thermal Receipt Printer Settings */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2 pb-2 border-b border-slate-100">
+              <Printer className="w-4 h-4 text-indigo-600" />
+              3. تھرمل رسید پرنٹر سیٹنگز (Thermal Receipt Paper Size)
+            </h3>
+            <p className="text-xs text-slate-500">
+              اپنے تھرمل/بلوٹوتھ پرنٹر کے مطابق کاغذ کا سائز منتخب کریں۔ ڈیفالٹ سائز 58mm ہے۔ (Select thermal roll width for fee, challan &amp; admission receipts.)
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setThermalPaperSizeState("58mm");
+                  setThermalPaperSize("58mm", schoolId);
+                }}
+                className={`p-4 rounded-xl border-2 text-left transition cursor-pointer flex items-start justify-between gap-3 ${
+                  thermalPaperSize === "58mm"
+                    ? "border-indigo-600 bg-indigo-50/60 shadow-sm"
+                    : "border-slate-200 hover:border-slate-300 bg-slate-50/40"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-sm text-slate-900">58mm Thermal Roll</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">
+                      Default
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    چھوٹا پورٹیبل بلوٹوتھ پرنٹر (2 انچ / 58mm رول، RawBT وغیرہ)
+                  </p>
+                </div>
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                    thermalPaperSize === "58mm" ? "border-indigo-600 bg-indigo-600" : "border-slate-300"
+                  }`}
+                >
+                  {thermalPaperSize === "58mm" && <div className="w-2 h-2 rounded-full bg-white" />}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setThermalPaperSizeState("80mm");
+                  setThermalPaperSize("80mm", schoolId);
+                }}
+                className={`p-4 rounded-xl border-2 text-left transition cursor-pointer flex items-start justify-between gap-3 ${
+                  thermalPaperSize === "80mm"
+                    ? "border-indigo-600 bg-indigo-50/60 shadow-sm"
+                    : "border-slate-200 hover:border-slate-300 bg-slate-50/40"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-black text-sm text-slate-900">80mm Thermal Roll</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                      POS Standard
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    بڑا ڈیسک ٹاپ / POS تھرمل پرنٹر (3 انچ / 80mm رول)
+                  </p>
+                </div>
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-0.5 ${
+                    thermalPaperSize === "80mm" ? "border-indigo-600 bg-indigo-600" : "border-slate-300"
+                  }`}
+                >
+                  {thermalPaperSize === "80mm" && <div className="w-2 h-2 rounded-full bg-white" />}
+                </div>
+              </button>
             </div>
           </div>
 

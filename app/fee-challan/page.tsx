@@ -8,6 +8,12 @@ import { resolveActiveSchoolContext, hasConfiguredPaymentAccounts, isDummyPaymen
 import { getTodayPKDate } from "@/lib/date-utils";
 import QRCode from "qrcode";
 import { SchoolLogo } from "@/components/school-branding";
+import { ThermalReceiptModal } from "@/components/thermal-receipt-modal";
+import {
+  formatReceiptDateTime,
+  getNextSequentialReceiptNo,
+  type ThermalReceiptData,
+} from "@/lib/thermal-receipt";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
@@ -62,6 +68,32 @@ export default function FeeChallanPage() {
 
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const challanPrintAreaRef = useRef<HTMLDivElement>(null);
+  const [thermalReceipt, setThermalReceipt] = useState<ThermalReceiptData | null>(null);
+  const [thermalModalOpen, setThermalModalOpen] = useState(false);
+
+  const openThermalForChallan = (student: Student) => {
+    const tuitionFee = student.monthly_fee || 2500;
+    const netPayable = Math.max(0, tuitionFee - discount);
+    const receiptNo = getNextSequentialReceiptNo(schoolContext?.schoolId);
+    setThermalReceipt({
+      receiptNo,
+      dateTime: formatReceiptDateTime(),
+      schoolName: schoolContext?.schoolName || "School",
+      schoolAddress: schoolContext?.schoolAddress || "",
+      schoolPhone: schoolContext?.schoolPhone || "",
+      schoolLogo: schoolContext?.schoolLogo || null,
+      studentName: student.name,
+      fatherName: student.father_name || undefined,
+      studentClass: student.class,
+      feeMonth: billingMonth,
+      amountReceived: netPayable,
+      discount,
+      remainingDues: netPayable,
+      status: "unpaid",
+      receiptType: "fee_challan",
+    });
+    setThermalModalOpen(true);
+  };
 
   const showToast = (type: "success" | "error", text: string) => {
     setToast({ type, text });
@@ -281,12 +313,27 @@ export default function FeeChallanPage() {
             </button>
 
             <button
+              onClick={() => {
+                if (studentsToPrint.length === 0) {
+                  showToast("error", "No students selected to print thermal receipt.");
+                  return;
+                }
+                openThermalForChallan(studentsToPrint[0]);
+              }}
+              disabled={studentsToPrint.length === 0}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Thermal Receipt</span>
+            </button>
+
+            <button
               onClick={handlePrint}
               disabled={studentsToPrint.length === 0}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print Challans ({studentsToPrint.length})</span>
+              <span>Print A4 Challans ({studentsToPrint.length})</span>
             </button>
           </div>
         </div>
@@ -451,11 +498,24 @@ export default function FeeChallanPage() {
               ];
 
               return (
-                <div
-                  key={student.id}
-                  className="a4-challan-page bg-white mx-auto shadow-md border border-slate-300 rounded-2xl p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-[297mm] relative"
-                  style={{ minHeight: "205mm", boxSizing: "border-box" }}
-                >
+                <div key={student.id} className="space-y-2">
+                  <div className="flex items-center justify-between max-w-[297mm] mx-auto px-1 no-print">
+                    <span className="text-xs font-bold text-slate-600">
+                      {student.name} ({student.class})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openThermalForChallan(student)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer transition"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Thermal Print (58mm/80mm)</span>
+                    </button>
+                  </div>
+                  <div
+                    className="a4-challan-page bg-white mx-auto shadow-md border border-slate-300 rounded-2xl p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-3 gap-4 max-w-[297mm] relative"
+                    style={{ minHeight: "205mm", boxSizing: "border-box" }}
+                  >
                   {copyTypes.map((copy, copyIdx) => (
                     <div
                       key={copyIdx}
@@ -609,11 +669,19 @@ export default function FeeChallanPage() {
                     </div>
                   ))}
                 </div>
+                </div>
               );
             })
           )}
         </div>
       </main>
+
+      <ThermalReceiptModal
+        isOpen={thermalModalOpen}
+        onClose={() => setThermalModalOpen(false)}
+        receipt={thermalReceipt}
+        schoolId={schoolContext?.schoolId}
+      />
     </div>
   );
 }

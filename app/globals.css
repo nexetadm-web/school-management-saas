@@ -78,4 +78,38 @@ body {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  /* Isolated Thermal Receipt Printing (58mm & 80mm) */
+  body.printing-thermal-receipt {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+  body.printing-thermal-receipt.thermal-58mm {
+    width: 58mm !important;
+    max-width: 58mm !important;
+  }
+  body.printing-thermal-receipt.thermal-80mm {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+  body.printing-thermal-receipt > *:not(#thermal-receipt-print-root) {
+    display: none !important;
+  }
+  body.printing-thermal-receipt #thermal-receipt-print-root {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body.printing-thermal-receipt .thermal-receipt-paper {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
 }
