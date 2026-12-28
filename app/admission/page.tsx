@@ -275,17 +275,44 @@ function AdmissionFormContent() {
         {/* Public School Header Card */}
         <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-sm text-center relative overflow-hidden">
           <div className="flex flex-col items-center justify-center space-y-3">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-black text-2xl shadow-lg shadow-purple-500/20">
-              {schoolInfo.name.slice(0, 2).toUpperCase()}
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                {schoolInfo.name}
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                {schoolInfo.address} • Ph: {schoolInfo.phone}
-              </p>
-            </div>
+            {loadingSchool ? (
+              <>
+                <div className="w-16 h-16 rounded-2xl bg-slate-200 animate-pulse" />
+                <div className="space-y-2 flex flex-col items-center">
+                  <div className="h-6 w-48 bg-slate-200 rounded-lg animate-pulse" />
+                  <div className="h-4 w-32 bg-slate-100 rounded animate-pulse" />
+                </div>
+              </>
+            ) : (
+              <>
+                {schoolInfo.logo_url ? (
+                  <img
+                    src={schoolInfo.logo_url}
+                    alt={schoolInfo.name || "School Logo"}
+                    className="w-16 h-16 rounded-2xl object-cover shadow-lg border border-slate-200"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 text-white flex items-center justify-center font-black text-2xl shadow-lg shadow-purple-500/20">
+                    {(schoolInfo.name || "OA").slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                    {schoolInfo.name || "School Admission Portal"}
+                  </h1>
+                  {(schoolInfo.address || schoolInfo.city || schoolInfo.phone) && (
+                    <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                      {[
+                        schoolInfo.address || schoolInfo.city,
+                        schoolInfo.phone ? `Ph: ${schoolInfo.phone}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
               <span>Online Admissions Open • Session 2026-2027</span>

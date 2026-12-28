@@ -397,9 +397,14 @@ export default function Home() {
 
     const initAuthAndFetch = async () => {
       setLoading(true);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const { data: sessionData } = await supabase.auth.getSession();
+      let user = sessionData?.session?.user || null;
+      if (!user) {
+        const {
+          data: { user: fetchedUser },
+        } = await supabase.auth.getUser();
+        user = fetchedUser;
+      }
 
       if (!user) {
         router.replace("/login");
@@ -409,56 +414,80 @@ export default function Home() {
       setCurrentUser(user);
       setAuthChecked(true);
 
+      // Prefetch common routes in background for instant navigation
+      [
+        "/settings",
+        "/fee-challan",
+        "/admissions",
+        "/attendance",
+        "/fees/online",
+        "/fees-reminder",
+        "/exams",
+        "/id-cards",
+        "/payroll",
+        "/dashboard/expenditure",
+      ].forEach((route) => {
+        try {
+          router.prefetch(route);
+        } catch {}
+      });
+
       // Verify if Super Admin
       const isSuper = isSuperAdmin(user.email) || user.email === "mnuhbhatti333@gmail.com";
       setIsSuperAdminUser(isSuper);
 
       let schoolsList: Array<{ id: string | number; name: string; city?: string | null }> = [];
-      if (isSuper) {
-        const { data: allSchools } = await supabase
-          .from("schools")
-          .select("id, name, city")
-          .order("id", { ascending: true });
-        schoolsList = allSchools || [];
+      const [allSchoolsRes, authSchool] = await Promise.all([
+        isSuper
+          ? supabase.from("schools").select("id, name, city").order("id", { ascending: true })
+          : Promise.resolve({ data: null }),
+        getCurrentSchool(),
+      ]);
+
+      if (isSuper && allSchoolsRes.data) {
+        schoolsList = allSchoolsRes.data;
         setAvailableSchools(schoolsList);
       }
 
-      // Check localStorage for super admin selected school or impersonation
-      // 1. Single source of truth for the logged-in user across all devices
-      const authSchool = await getCurrentSchool();
-      let sId: string | number | null = authSchool.schoolId;
-
-      // EMERGENCY CLEAR: Nuke any fake school_id from localStorage
-      if (typeof window !== "undefined") {
-        try {
-          localStorage.removeItem("oa_superadmin_selected_school_id");
-          localStorage.removeItem("oa_superadmin_selected_school_name");
-          localStorage.removeItem("oa_active_school_context_cache");
-          localStorage.removeItem("school_id");
-          localStorage.removeItem("active_school_id");
-          localStorage.removeItem("current_school_id");
-        } catch (e) {}
-      }
+      // Single source of truth for the logged-in user across all devices
+      const sId: string | number | null = authSchool.schoolId;
 
       if (sId) {
         setSchoolId(sId);
+        if (authSchool.schoolName) {
+          setSchoolName(authSchool.schoolName);
+        }
+
         if (sId === "all") {
           setSchoolName("All Schools (Aggregated View)");
         } else {
           const matched = schoolsList.find((s) => String(s.id) === String(sId));
           if (matched) {
             setSchoolName(matched.name);
-          } else {
+            setSchoolCity(matched.city || "");
+          } else if (!authSchool.schoolName) {
             const { data: singleSch } = await supabase
               .from("schools")
-              .select("name, city, logo_url")
+              .select("*")
               .eq("id", sId)
               .maybeSingle();
             if (singleSch) {
               setSchoolName(singleSch.name || "");
               setSchoolCity(singleSch.city || "");
-              setSchoolLogo(singleSch.logo_url || null);
+              setSchoolLogo((singleSch as any).logo_url || null);
             }
+          }
+
+          if (typeof window !== "undefined") {
+            try {
+              const raw = localStorage.getItem(`oa_school_profile_${sId}`);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed.name) setSchoolName(parsed.name);
+                if (parsed.city) setSchoolCity(parsed.city);
+                if (parsed.logo_url !== undefined) setSchoolLogo(parsed.logo_url);
+              }
+            } catch {}
           }
         }
         await fetchAllData(sId);
@@ -1916,7 +1945,7 @@ export default function Home() {
           {/* 4. MAIN DASHBOARD TAB */}
           {activeTab === "dashboard" && (
             <div className="space-y-6">
-              {!schoolName && !loading && (
+              {!schoolName.trim() && !loading && (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-xs text-amber-900">
                     <span className="font-bold">School Profile Not Set Up:</span> Please configure your school name, logo, and payment accounts in Settings.

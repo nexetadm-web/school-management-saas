@@ -19,116 +19,127 @@ export interface ResolvedSchoolInfo {
   userId: string | null;
 }
 
-/**
- * Bulletproof single source of truth for the active School ID across ALL devices.
- * Directly queries Supabase Auth and schools table.
- */
-export async function getCurrentSchoolId(): Promise<string | null> {
+const CACHE_TTL_MS = 30_000;
+let _cachedSchoolInfo: ResolvedSchoolInfo | null = null;
+let _cachedAt = 0;
+let _inflightPromise: Promise<ResolvedSchoolInfo> | null = null;
+
+export function clearSchoolInfoCache() {
+  _cachedSchoolInfo = null;
+  _cachedAt = 0;
+  _inflightPromise = null;
+}
+
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange(() => {
+    clearSchoolInfoCache();
+  });
+}
+
+async function getAuthenticatedUser() {
   try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (sessionData?.session?.user) {
+      return sessionData.session.user;
+    }
     const {
       data: { user },
-      error: authErr,
+      error,
     } = await supabase.auth.getUser();
+    if (!error && user) return user;
+  } catch (e) {}
+  return null;
+}
 
-    if (authErr || !user) {
-      console.log("getCurrentSchoolId: No authenticated user found");
-      return null;
+async function fetchCurrentSchoolUncached(): Promise<ResolvedSchoolInfo> {
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) {
+      return { schoolId: null, schoolName: "", userEmail: null, userId: null };
     }
 
-    console.log("DEBUG USER:", user.id, user.email);
+    const userEmailTrimmed = user.email?.trim() || "";
 
-    // Step 1: Try schools table by owner_id
+    // 1. Primary lookup: owner_email (actual column in schools table)
+    if (userEmailTrimmed) {
+      try {
+        const { data } = await supabase
+          .from("schools")
+          .select("id, name")
+          .ilike("owner_email", userEmailTrimmed)
+          .maybeSingle();
+
+        if (data?.id) {
+          return {
+            schoolId: String(data.id),
+            schoolName: data.name || "",
+            userEmail: user.email || null,
+            userId: user.id || null,
+          };
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback: owner_id (in case schema includes owner_id)
     try {
       const { data } = await supabase
         .from("schools")
-        .select("id")
+        .select("id, name")
         .eq("owner_id", user.id)
         .maybeSingle();
 
       if (data?.id) {
-        console.log("Current user:", user.id, "Resolved school_id (owner_id):", data.id);
-        return String(data.id);
+        return {
+          schoolId: String(data.id),
+          schoolName: data.name || "",
+          userEmail: user.email || null,
+          userId: user.id || null,
+        };
       }
     } catch (e) {}
 
-    // Step 2: Try by user_id column
-    try {
-      const { data: data2 } = await supabase
-        .from("schools")
-        .select("id")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      if (data2?.id) {
-        console.log("Current user:", user.id, "Resolved school_id (user_id):", data2.id);
-        return String(data2.id);
-      }
-    } catch (e) {}
-
-    // Step 3: Try by owner_email (case-insensitive)
-    if (user.email) {
-      const userEmailTrimmed = user.email.trim();
-      try {
-        const { data: data3 } = await supabase
-          .from("schools")
-          .select("id")
-          .ilike("owner_email", userEmailTrimmed)
-          .maybeSingle();
-
-        if (data3?.id) {
-          console.log("Current user:", user.id, "Resolved school_id (owner_email):", data3.id);
-          return String(data3.id);
-        }
-      } catch (e) {}
-
-      // Step 4: Try email column
-      try {
-        const { data: data4 } = await supabase
-          .from("schools")
-          .select("id")
-          .ilike("email", userEmailTrimmed)
-          .maybeSingle();
-
-        if (data4?.id) {
-          console.log("Current user:", user.id, "Resolved school_id (email):", data4.id);
-          return String(data4.id);
-        }
-      } catch (e) {}
-    }
-
-    console.error("NO SCHOOL FOUND FOR USER", user.email);
-    return null;
+    return {
+      schoolId: null,
+      schoolName: "",
+      userEmail: user.email || null,
+      userId: user.id || null,
+    };
   } catch (err) {
-    console.error("Error in getCurrentSchoolId:", err);
-    return null;
+    console.error("Error in getCurrentSchool:", err);
+    return { schoolId: null, schoolName: "", userEmail: null, userId: null };
   }
 }
 
-export async function getCurrentSchool(): Promise<ResolvedSchoolInfo> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+/**
+ * Bulletproof single source of truth for the active School ID across ALL devices.
+ * Cached in-memory for 30s and deduplicated across concurrent callers.
+ */
+export async function getCurrentSchoolId(): Promise<string | null> {
+  const info = await getCurrentSchool();
+  return info.schoolId;
+}
 
-  const schoolId = await getCurrentSchoolId();
-  let schoolName = "";
-
-  if (schoolId) {
-    try {
-      const { data: sch } = await supabase
-        .from("schools")
-        .select("name")
-        .eq("id", schoolId)
-        .maybeSingle();
-      if (sch?.name) schoolName = sch.name;
-    } catch (e) {}
+export async function getCurrentSchool(forceRefresh = false): Promise<ResolvedSchoolInfo> {
+  const now = Date.now();
+  if (!forceRefresh && _cachedSchoolInfo && now - _cachedAt < CACHE_TTL_MS) {
+    return _cachedSchoolInfo;
   }
 
-  return {
-    schoolId,
-    schoolName,
-    userEmail: user?.email || null,
-    userId: user?.id || null,
-  };
+  if (!forceRefresh && _inflightPromise) {
+    return _inflightPromise;
+  }
+
+  _inflightPromise = fetchCurrentSchoolUncached().then((res) => {
+    _cachedSchoolInfo = res;
+    _cachedAt = Date.now();
+    _inflightPromise = null;
+    return res;
+  }).catch((err) => {
+    _inflightPromise = null;
+    throw err;
+  });
+
+  return _inflightPromise;
 }
 
 export default getCurrentSchool;

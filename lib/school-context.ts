@@ -52,10 +52,28 @@ export interface ActiveSchoolContext {
   school: SchoolProfile;
 }
 
-import { getCurrentSchool } from "./getCurrentSchool";
+import { getCurrentSchool, clearSchoolInfoCache } from "./getCurrentSchool";
 
 const DEFAULT_FALLBACK_NAME = "";
 const EVENT_NAME = "oa-school-changed";
+const CONTEXT_CACHE_TTL_MS = 30_000;
+
+let _cachedSchoolContext: ActiveSchoolContext | null = null;
+let _contextCachedAt = 0;
+let _contextInflight: Promise<ActiveSchoolContext> | null = null;
+
+export function clearSchoolContextCache() {
+  _cachedSchoolContext = null;
+  _contextCachedAt = 0;
+  _contextInflight = null;
+  clearSchoolInfoCache();
+}
+
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange(() => {
+    clearSchoolContextCache();
+  });
+}
 
 export function isDummyPaymentValue(val?: string | null): boolean {
   if (!val) return true;
@@ -87,44 +105,77 @@ export function hasConfiguredPaymentAccounts(ctx: {
   );
 }
 
-export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext> {
-  let userEmail: string | null = null;
-  try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    userEmail = user?.email || null;
-  } catch (e) {
-    // offline or session check
+export async function resolveActiveSchoolContext(forceRefresh = false): Promise<ActiveSchoolContext> {
+  const now = Date.now();
+  if (!forceRefresh && _cachedSchoolContext && now - _contextCachedAt < CONTEXT_CACHE_TTL_MS) {
+    return _cachedSchoolContext;
+  }
+  if (!forceRefresh && _contextInflight) {
+    return _contextInflight;
   }
 
+  _contextInflight = resolveActiveSchoolContextUncached(forceRefresh)
+    .then((ctx) => {
+      _cachedSchoolContext = ctx;
+      _contextCachedAt = Date.now();
+      _contextInflight = null;
+      return ctx;
+    })
+    .catch((err) => {
+      _contextInflight = null;
+      throw err;
+    });
+
+  return _contextInflight;
+}
+
+async function resolveActiveSchoolContextUncached(forceRefresh = false): Promise<ActiveSchoolContext> {
+  // 1. Single source of truth: resolve strictly via Supabase auth & DB (cached & deduplicated)
+  const authSchool = await getCurrentSchool(forceRefresh);
+  const userEmail = authSchool.userEmail;
   const isSuper = isSuperAdmin(userEmail) || userEmail === "mnuhbhatti333@gmail.com";
 
+  let selectedId: string | number | null = authSchool.schoolId;
+  let selectedName = authSchool.schoolName || DEFAULT_FALLBACK_NAME;
+
   let schoolsList: SchoolProfile[] = [];
-  try {
-    const { data: allSchools, error } = await supabase
-      .from("schools")
-      .select("*")
-      .order("id", { ascending: true });
-    if (!error && allSchools) {
-      schoolsList = allSchools;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("oa_cached_schools_list", JSON.stringify(allSchools));
-      }
-    }
-  } catch (err) {
-    console.error("Error loading schools list:", err);
-  }
-
-  if (schoolsList.length === 0 && typeof window !== "undefined") {
+  if (isSuper || !selectedId) {
     try {
-      const cached = localStorage.getItem("oa_cached_schools_list");
-      if (cached) schoolsList = JSON.parse(cached);
-    } catch (e) {}
+      const { data: allSchools, error } = await supabase
+        .from("schools")
+        .select("*")
+        .order("id", { ascending: true });
+      if (!error && allSchools) {
+        schoolsList = allSchools;
+        if (typeof window !== "undefined") {
+          localStorage.setItem("oa_cached_schools_list", JSON.stringify(allSchools));
+        }
+      }
+    } catch (err) {
+      console.error("Error loading schools list:", err);
+    }
+
+    if (schoolsList.length === 0 && typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("oa_cached_schools_list");
+        if (cached) schoolsList = JSON.parse(cached);
+      } catch (e) {}
+    }
+  } else if (selectedId) {
+    try {
+      const { data: singleSch } = await supabase
+        .from("schools")
+        .select("*")
+        .eq("id", selectedId)
+        .maybeSingle();
+      if (singleSch) {
+        schoolsList = [singleSch as SchoolProfile];
+      }
+    } catch (err) {
+      console.error("Error loading school row:", err);
+    }
   }
 
-  let selectedId: string | number | null = null;
-  let selectedName = DEFAULT_FALLBACK_NAME;
   let selectedAddress = "";
   let selectedPhone = "";
   let selectedEmail = "";
@@ -138,13 +189,6 @@ export async function resolveActiveSchoolContext(): Promise<ActiveSchoolContext>
   let bankName = "";
   let bankAccount = "";
   let bankTitle = "";
-
-  // 1. Single source of truth: resolve strictly via Supabase auth & DB
-  const { schoolId: authSchoolId, schoolName: authSchoolName } = await getCurrentSchool();
-  if (authSchoolId) {
-    selectedId = authSchoolId;
-    selectedName = authSchoolName;
-  }
 
   // EMERGENCY CLEAR: Nuke any stored school id from localStorage
   if (typeof window !== "undefined") {
@@ -292,6 +336,9 @@ export function broadcastSchoolUpdate(ctx: ActiveSchoolContext) {
  */
 export function useSchool() {
   const [context, setContext] = useState<ActiveSchoolContext>(() => {
+    if (_cachedSchoolContext && Date.now() - _contextCachedAt < CONTEXT_CACHE_TTL_MS) {
+      return _cachedSchoolContext;
+    }
     // EMERGENCY CLEAR: Nuke any stored school id from localStorage on hook init
     if (typeof window !== "undefined") {
       try {
@@ -330,10 +377,12 @@ export function useSchool() {
       },
     };
   });
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(() => {
+    return !(_cachedSchoolContext && Date.now() - _contextCachedAt < CONTEXT_CACHE_TTL_MS);
+  });
 
-  const refreshSchool = useCallback(async () => {
-    const res = await resolveActiveSchoolContext();
+  const refreshSchool = useCallback(async (forceRefresh = false) => {
+    const res = await resolveActiveSchoolContext(forceRefresh);
     setContext(res);
     setLoading(false);
     return res;
@@ -397,6 +446,9 @@ export function useSchool() {
     };
 
     // 1. Instant local optimistic update
+    _cachedSchoolContext = newContext;
+    _contextCachedAt = Date.now();
+    clearSchoolInfoCache();
     setContext(newContext);
     if (typeof window !== "undefined") {
       localStorage.setItem(`oa_school_profile_${activeId}`, JSON.stringify(updatedSchoolObj));
@@ -405,7 +457,7 @@ export function useSchool() {
       broadcastSchoolUpdate(newContext);
     }
 
-    // 2. DB Sync
+    // 2. DB Sync (with graceful fallback if extended columns aren't in schools table)
     const { error: dbError } = await supabase
       .from("schools")
       .update({
@@ -425,9 +477,25 @@ export function useSchool() {
         bank_title: updatedSchoolObj.bank_title || null,
       })
       .eq("id", activeId);
+
     if (dbError) {
-      console.error("DB update error:", dbError);
-      throw new Error(dbError.message || "Failed to save settings to database.");
+      const msg = (dbError.message || "").toLowerCase();
+      if (dbError.code === "42703" || dbError.code === "PGRST204" || msg.includes("column")) {
+        const { error: coreError } = await supabase
+          .from("schools")
+          .update({
+            name: updatedSchoolObj.name,
+            city: updatedSchoolObj.city || null,
+          })
+          .eq("id", activeId);
+        if (coreError) {
+          console.error("DB core update error:", coreError);
+          throw new Error(coreError.message || "Failed to save settings to database.");
+        }
+      } else {
+        console.error("DB update error:", dbError);
+        throw new Error(dbError.message || "Failed to save settings to database.");
+      }
     }
   };
 
@@ -447,7 +515,8 @@ export function useSchool() {
         }
       }
     }
-    const fresh = await resolveActiveSchoolContext();
+    clearSchoolContextCache();
+    const fresh = await resolveActiveSchoolContext(true);
     setContext(fresh);
     broadcastSchoolUpdate(fresh);
   };

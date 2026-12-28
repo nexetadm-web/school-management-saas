@@ -487,7 +487,7 @@ export default function FeeChallanPage() {
               const tuitionFee = student.monthly_fee || 2500;
               const totalBeforeDueDate = Math.max(0, tuitionFee - discount);
               const totalAfterDueDate = totalBeforeDueDate + lateFine;
-              const schoolTitle = schoolContext?.schoolName || "School Name Not Set";
+              const schoolTitle = schoolContext?.schoolName || "School";
               const schoolAddr = schoolContext?.schoolAddress || "";
               const schoolPh = schoolContext?.schoolPhone || "";
 
@@ -539,8 +539,12 @@ export default function FeeChallanPage() {
                               {schoolTitle}
                             </h2>
                           </div>
-                          <p className="text-[9px] text-slate-500 leading-none truncate">{schoolAddr}</p>
-                          <p className="text-[8px] text-slate-400 font-mono mt-0.5">Ph: {schoolPh}</p>
+                          {schoolAddr && (
+                            <p className="text-[9px] text-slate-500 leading-none truncate">{schoolAddr}</p>
+                          )}
+                          {schoolPh && (
+                            <p className="text-[8px] text-slate-400 font-mono mt-0.5">Ph: {schoolPh}</p>
+                          )}
 
                           <div className="mt-1.5 flex items-center justify-between">
                             <span className="font-mono text-[9px] font-bold text-slate-600">
