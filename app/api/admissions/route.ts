@@ -177,7 +177,7 @@ export async function GET(req: Request) {
         const { data: stData, error: stErr } = await supabaseAdmin
           .from('students')
           .select('*')
-          .eq('monthly_fee', 0)
+          .lte('monthly_fee', 0)
           .eq('school_id', school_id)
           .order('created_at', { ascending: false });
 
@@ -192,7 +192,7 @@ export async function GET(req: Request) {
             class: s.class || "1st",
             class_apply: s.class || "1st",
             school_id: s.school_id,
-            status: "pending",
+            status: Number(s.monthly_fee ?? 0) < 0 ? "rejected" : "pending",
             created_at: s.created_at,
           }));
         }

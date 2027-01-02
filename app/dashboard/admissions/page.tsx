@@ -152,6 +152,7 @@ export default function DashboardAdmissionsPage() {
       let list: AdmissionRecord[] = [];
 
       // 1. Query online_admissions table strictly by school_id
+      let onlineTableAvailable = false;
       try {
         const { data: onlData, error: onlErr } = await supabase
           .from("online_admissions")
@@ -160,7 +161,11 @@ export default function DashboardAdmissionsPage() {
           .order("created_at", { ascending: false });
 
         if (onlErr) {
-          console.error("Supabase online_admissions query error:", onlErr);
+          if (onlErr.code !== "PGRST205") {
+            console.error("Supabase online_admissions query error:", onlErr.message || onlErr.code || onlErr);
+          }
+        } else {
+          onlineTableAvailable = true;
         }
 
         if (!onlErr && onlData && onlData.length > 0) {
@@ -227,18 +232,30 @@ export default function DashboardAdmissionsPage() {
         }
       } catch (e) {}
 
-      // 3. Fallback: Query students table where monthly_fee = 0 (only if not already present in online_admissions/admissions)
+      // 3. Fallback: Query students table where monthly_fee <= 0 (0 = pending, -1 = rejected)
+      //    plus any approved admission IDs tracked when online_admissions table is absent
       try {
+        let approvedIds: string[] = [];
+        if (!onlineTableAvailable && typeof window !== "undefined") {
+          try {
+            const raw = localStorage.getItem(`oa_approved_admissions_${currentId}`);
+            if (raw) approvedIds = JSON.parse(raw);
+          } catch (e) {}
+        }
+
         const { data: stuData, error: stuErr } = await supabase
           .from("students")
           .select("*")
-          .eq("monthly_fee", 0)
           .eq("school_id", currentId)
           .order("created_at", { ascending: false });
 
         if (!stuErr && stuData && stuData.length > 0) {
           for (const s of stuData) {
+            const fee = Number(s.monthly_fee ?? 0);
             const sKey = String(s.id);
+            const isApprovedFallback = !onlineTableAvailable && approvedIds.includes(sKey) && fee > 0;
+            if (fee > 0 && !isApprovedFallback) continue;
+
             const sName = String(s.name || "").trim().toLowerCase();
             const sPhone = String(s.phone || "").trim();
             const alreadyInList = list.some(
@@ -248,6 +265,11 @@ export default function DashboardAdmissionsPage() {
                   String(r.phone || "").trim() === sPhone)
             );
             if (!alreadyInList) {
+              const derivedStatus = isApprovedFallback
+                ? "approved"
+                : fee < 0
+                  ? "rejected"
+                  : "pending";
               list.push({
                 id: s.id,
                 db_id: s.id,
@@ -260,7 +282,7 @@ export default function DashboardAdmissionsPage() {
                 class: s.class || "1st",
                 class_apply: s.class || "1st",
                 school_id: s.school_id,
-                status: "pending",
+                status: derivedStatus,
                 created_at: s.created_at,
               });
             }
@@ -498,34 +520,32 @@ export default function DashboardAdmissionsPage() {
         else if (data && data.length > 0) updatedCount += data.length;
       }
 
-      // 3. If the record only existed in students fallback (monthly_fee = 0)
+      // 3. If the record only existed in students fallback (online_admissions/admissions tables not yet created)
       if (app.source_table === "students" && updatedCount === 0) {
         const studentRowId = app.db_id ?? app.id;
-        if (newStatus === "approved" && studentRowId != null) {
+        if (studentRowId != null) {
+          const targetFee = newStatus === "approved" ? 1000 : newStatus === "rejected" ? -1 : 0;
           const { data, error } = await supabase
             .from("students")
-            .update({ monthly_fee: 1000 })
+            .update({ monthly_fee: targetFee })
             .eq("id", studentRowId)
             .select("id");
-          if (error) errors.push(`students: ${error.message}`);
-          else if (data && data.length > 0) updatedCount += data.length;
-        } else if (newStatus === "rejected") {
-          const { data, error } = await supabase
-            .from("online_admissions")
-            .insert([{
-              tracking_no: trackingCode || `ADM-${Date.now()}`,
-              school_id: activeSchoolId,
-              student_name: app.student_name,
-              father_name: app.father_name || "N/A",
-              phone: app.phone || "",
-              class: app.class_apply || app.class || "1st",
-              desired_class: app.class_apply || app.class || "1st",
-              address: app.address || "N/A",
-              status: "rejected",
-            }])
-            .select("id");
-          if (error) errors.push(`online_admissions insert: ${error.message}`);
-          else if (data && data.length > 0) updatedCount += data.length;
+          if (error) {
+            errors.push(`students: ${error.message}`);
+          } else if (data && data.length > 0) {
+            updatedCount += data.length;
+            if (typeof window !== "undefined" && activeSchoolId) {
+              try {
+                const storeKey = `oa_approved_admissions_${activeSchoolId}`;
+                const existing: string[] = JSON.parse(localStorage.getItem(storeKey) || "[]");
+                const sidStr = String(studentRowId);
+                const next = newStatus === "approved"
+                  ? Array.from(new Set([...existing, sidStr]))
+                  : existing.filter((x) => x !== sidStr);
+                localStorage.setItem(storeKey, JSON.stringify(next));
+              } catch (e) {}
+            }
+          }
         }
       }
 
