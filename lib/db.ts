@@ -145,7 +145,17 @@ export async function executeFreshSelect(
     const { data: sData } = await q;
     if (sData && sData.length > 0) {
       for (const row of sData) {
-        results.push(normalizeRecord(row));
+        const norm = normalizeRecord(row);
+        const rName = norm.student_name.trim().toLowerCase();
+        const rPhone = norm.phone.trim();
+        const exists = results.some(
+          (r) =>
+            String(r.id) === String(norm.id) ||
+            (r.student_name.trim().toLowerCase() === rName && r.phone.trim() === rPhone)
+        );
+        if (!exists) {
+          results.push(norm);
+        }
       }
     }
   } catch (err) {

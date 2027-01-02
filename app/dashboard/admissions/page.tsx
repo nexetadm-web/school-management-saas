@@ -34,6 +34,9 @@ import {
 
 export interface AdmissionRecord {
   id?: string | number;
+  db_id?: string | number;
+  tracking_no?: string;
+  source_table?: "online_admissions" | "admissions" | "students";
   admission_no?: string;
   application_no?: string;
   student_name: string;
@@ -58,6 +61,7 @@ export default function DashboardAdmissionsPage() {
 
   const [applications, setApplications] = useState<AdmissionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"pending" | "approved" | "all">("pending");
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
@@ -162,9 +166,13 @@ export default function DashboardAdmissionsPage() {
         if (!onlErr && onlData && onlData.length > 0) {
           for (const row of onlData) {
             const key = String(row.tracking_no || row.id);
+            const normStatus = String(row.status || "pending").trim().toLowerCase();
             if (!list.some((r) => String(r.id) === key || r.admission_no === key || r.application_no === key)) {
               list.push({
                 id: row.tracking_no || row.id,
+                db_id: row.id,
+                tracking_no: row.tracking_no || undefined,
+                source_table: "online_admissions",
                 admission_no: row.tracking_no || `ADM-${row.id}`,
                 application_no: row.tracking_no || `ADM-${row.id}`,
                 student_name: row.student_name,
@@ -173,7 +181,7 @@ export default function DashboardAdmissionsPage() {
                 class: row.class || row.desired_class || "1st",
                 class_apply: row.class || row.desired_class || "1st",
                 school_id: row.school_id,
-                status: row.status || "pending",
+                status: normStatus,
                 created_at: row.created_at,
                 address: row.address,
               });
@@ -195,9 +203,13 @@ export default function DashboardAdmissionsPage() {
         if (!admErr && admData && admData.length > 0) {
           for (const row of admData) {
             const key = String(row.admission_no || row.application_no || row.id);
-            if (!list.some((r) => String(r.id) === key || r.admission_no === key || r.application_no === key)) {
+            const normStatus = String(row.status || "pending").trim().toLowerCase();
+            if (!list.some((r) => String(r.id) === key || r.admission_no === key || r.application_no === key || String(r.db_id) === String(row.id))) {
               list.push({
                 id: row.id,
+                db_id: row.id,
+                tracking_no: row.admission_no || row.application_no || undefined,
+                source_table: "admissions",
                 admission_no: row.admission_no || row.application_no || `ADM-${row.id}`,
                 application_no: row.application_no || row.admission_no || `ADM-${row.id}`,
                 student_name: row.student_name,
@@ -206,7 +218,7 @@ export default function DashboardAdmissionsPage() {
                 class: row.class || row.class_apply || "1st",
                 class_apply: row.class || row.class_apply || "1st",
                 school_id: row.school_id,
-                status: row.status || "pending",
+                status: normStatus,
                 created_at: row.created_at,
                 address: row.address,
               });
@@ -215,7 +227,7 @@ export default function DashboardAdmissionsPage() {
         }
       } catch (e) {}
 
-      // 3. Fallback: Query students table where monthly_fee = 0
+      // 3. Fallback: Query students table where monthly_fee = 0 (only if not already present in online_admissions/admissions)
       try {
         const { data: stuData, error: stuErr } = await supabase
           .from("students")
@@ -227,9 +239,19 @@ export default function DashboardAdmissionsPage() {
         if (!stuErr && stuData && stuData.length > 0) {
           for (const s of stuData) {
             const sKey = String(s.id);
-            if (!list.some((r) => String(r.id) === sKey)) {
+            const sName = String(s.name || "").trim().toLowerCase();
+            const sPhone = String(s.phone || "").trim();
+            const alreadyInList = list.some(
+              (r) =>
+                String(r.id) === sKey ||
+                (String(r.student_name || "").trim().toLowerCase() === sName &&
+                  String(r.phone || "").trim() === sPhone)
+            );
+            if (!alreadyInList) {
               list.push({
                 id: s.id,
+                db_id: s.id,
+                source_table: "students",
                 admission_no: `ADM-${new Date(s.created_at || Date.now()).getFullYear()}-${s.id}`,
                 application_no: `ADM-${new Date(s.created_at || Date.now()).getFullYear()}-${s.id}`,
                 student_name: s.name,
@@ -255,9 +277,13 @@ export default function DashboardAdmissionsPage() {
             if (apiRes.success && Array.isArray(apiRes.data) && apiRes.data.length > 0) {
               for (const row of apiRes.data) {
                 const key = String(row.admission_no || row.application_no || row.id);
+                const normStatus = String(row.status || "pending").trim().toLowerCase();
                 if (!list.some((r) => String(r.id) === key || r.admission_no === key || r.application_no === key)) {
                   list.push({
                     id: row.id,
+                    db_id: row.id,
+                    tracking_no: row.admission_no || row.application_no || undefined,
+                    source_table: "admissions",
                     admission_no: row.admission_no || row.application_no || `ADM-${row.id}`,
                     application_no: row.application_no || row.admission_no || `ADM-${row.id}`,
                     student_name: row.student_name,
@@ -266,7 +292,7 @@ export default function DashboardAdmissionsPage() {
                     class: row.class || row.class_apply || "1st",
                     class_apply: row.class || row.class_apply || "1st",
                     school_id: row.school_id,
-                    status: row.status || "pending",
+                    status: normStatus,
                     created_at: row.created_at,
                     address: row.address,
                   });
@@ -402,58 +428,172 @@ export default function DashboardAdmissionsPage() {
 
   // Status Update: Approve / Reject
   const handleStatusChange = async (app: AdmissionRecord, newStatus: "approved" | "rejected" | "pending") => {
+    const recordKey = String(app.db_id ?? app.id ?? app.admission_no ?? app.application_no ?? "");
+    if (!recordKey || updatingKey === recordKey) return;
+
+    setUpdatingKey(recordKey);
     try {
-      const targetId = app.id || app.admission_no || app.application_no;
+      const activeSchoolId = String(app.school_id || currentSchoolId || (await getCurrentSchoolId()) || school?.id || "");
+      const trackingCode = app.tracking_no || app.admission_no || app.application_no || (typeof app.id === "string" && !/^\d+$/.test(app.id) ? app.id : undefined);
+      const numericId = app.db_id != null && /^\d+$/.test(String(app.db_id))
+        ? Number(app.db_id)
+        : app.id != null && /^\d+$/.test(String(app.id))
+          ? Number(app.id)
+          : null;
 
-      setApplications((prev) =>
-        prev.map((item) =>
-          item.id === targetId || item.admission_no === targetId || item.application_no === targetId
-            ? { ...item, status: newStatus }
-            : item
-        )
-      );
+      let updatedCount = 0;
+      const errors: string[] = [];
 
-      // Update in Supabase online_admissions table
-      try {
-        await supabase
+      // 1. Update in Supabase online_admissions table
+      if (app.source_table === "online_admissions" && app.db_id != null) {
+        const q = supabase
           .from("online_admissions")
           .update({ status: newStatus })
-          .or(`id.eq.${targetId},tracking_no.eq.${targetId}`);
-      } catch (dbErr) {
-        console.error("DB update online_admissions error:", dbErr);
+          .eq("id", app.db_id);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`online_admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
+      } else if (trackingCode) {
+        const q = supabase
+          .from("online_admissions")
+          .update({ status: newStatus })
+          .eq("tracking_no", trackingCode);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`online_admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
+      } else if (numericId !== null) {
+        const q = supabase
+          .from("online_admissions")
+          .update({ status: newStatus })
+          .eq("id", numericId);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`online_admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
       }
 
-      // Update in Supabase admissions table
-      try {
-        await supabase
+      // 2. Update in Supabase admissions table
+      if (app.source_table === "admissions" && app.db_id != null) {
+        const q = supabase
           .from("admissions")
           .update({ status: newStatus })
-          .or(`id.eq.${targetId},admission_no.eq.${targetId},application_no.eq.${targetId}`);
-      } catch (dbErr) {
-        console.error("DB update error:", dbErr);
+          .eq("id", app.db_id);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
+      } else if (trackingCode) {
+        const q = supabase
+          .from("admissions")
+          .update({ status: newStatus })
+          .or(`admission_no.eq.${trackingCode},application_no.eq.${trackingCode}`);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
+      } else if (numericId !== null) {
+        const q = supabase
+          .from("admissions")
+          .update({ status: newStatus })
+          .eq("id", numericId);
+        const { data, error } = await (activeSchoolId ? q.eq("school_id", activeSchoolId) : q).select("id, status");
+        if (error) errors.push(`admissions: ${error.message}`);
+        else if (data && data.length > 0) updatedCount += data.length;
       }
 
-      // If approved, create student row
-      if (newStatus === "approved") {
-        try {
-          const activeSchoolId = currentSchoolId || (await getCurrentSchoolId()) || school?.id;
-          await supabase.from("students").insert([{
-            name: app.student_name,
-            father_name: app.father_name,
-            class: app.class_apply || app.class || "1st",
-            phone: app.phone,
-            monthly_fee: 1000,
-            school_id: String(app.school_id || activeSchoolId || 1),
-          }]);
-        } catch (stErr) {
-          console.error("Student auto-creation error:", stErr);
+      // 3. If the record only existed in students fallback (monthly_fee = 0)
+      if (app.source_table === "students" && updatedCount === 0) {
+        const studentRowId = app.db_id ?? app.id;
+        if (newStatus === "approved" && studentRowId != null) {
+          const { data, error } = await supabase
+            .from("students")
+            .update({ monthly_fee: 1000 })
+            .eq("id", studentRowId)
+            .select("id");
+          if (error) errors.push(`students: ${error.message}`);
+          else if (data && data.length > 0) updatedCount += data.length;
+        } else if (newStatus === "rejected") {
+          const { data, error } = await supabase
+            .from("online_admissions")
+            .insert([{
+              tracking_no: trackingCode || `ADM-${Date.now()}`,
+              school_id: activeSchoolId,
+              student_name: app.student_name,
+              father_name: app.father_name || "N/A",
+              phone: app.phone || "",
+              class: app.class_apply || app.class || "1st",
+              desired_class: app.class_apply || app.class || "1st",
+              address: app.address || "N/A",
+              status: "rejected",
+            }])
+            .select("id");
+          if (error) errors.push(`online_admissions insert: ${error.message}`);
+          else if (data && data.length > 0) updatedCount += data.length;
         }
       }
+
+      if (updatedCount === 0) {
+        const errDetail = errors.length > 0
+          ? errors.join(" | ")
+          : "کوئی ریکارڈ اپ ڈیٹ نہیں ہوا (ممکنہ RLS پالیسی یا آئی ڈی کا مسئلہ)";
+        console.error("Status update failed:", errDetail);
+        showToast("error", `سٹیٹس محفوظ نہیں ہو سکا: ${errDetail}`);
+        await fetchAdmissions(true);
+        return;
+      }
+
+      // 4. On Approve: ensure student exists in students list ONCE (update monthly_fee=0 placeholder or insert if missing)
+      if (newStatus === "approved" && activeSchoolId) {
+        const studentNameTrimmed = (app.student_name || "").trim();
+        const studentPhoneTrimmed = (app.phone || "").trim();
+        const targetClass = app.class_apply || app.class || "1st";
+
+        const { data: existingStudents } = await supabase
+          .from("students")
+          .select("id, name, phone, monthly_fee")
+          .eq("school_id", activeSchoolId);
+
+        const matched = (existingStudents || []).find(
+          (s: any) =>
+            String(s.name || "").trim().toLowerCase() === studentNameTrimmed.toLowerCase() &&
+            String(s.phone || "").trim() === studentPhoneTrimmed
+        );
+
+        if (matched) {
+          if (!matched.monthly_fee || Number(matched.monthly_fee) === 0) {
+            const { error: updStErr } = await supabase
+              .from("students")
+              .update({ monthly_fee: 1000 })
+              .eq("id", matched.id);
+            if (updStErr) console.error("Student fee activation error:", updStErr);
+          }
+        } else {
+          const { error: insStErr } = await supabase.from("students").insert([{
+            name: studentNameTrimmed,
+            father_name: app.father_name,
+            class: targetClass,
+            phone: studentPhoneTrimmed,
+            monthly_fee: 1000,
+            school_id: activeSchoolId,
+          }]);
+          if (insStErr) {
+            console.error("Student auto-creation error:", insStErr);
+            showToast("error", `درخواست منظور ہوئی لیکن سٹوڈنٹ لسٹ میں شامل نہ ہو سکا: ${insStErr.message}`);
+          }
+        }
+      }
+
+      // 5. Update local state after DB confirmation
+      setApplications((prev) =>
+        prev.map((item) => {
+          const itemKey = String(item.db_id ?? item.id ?? item.admission_no ?? item.application_no ?? "");
+          return itemKey === recordKey ? { ...item, status: newStatus } : item;
+        })
+      );
 
       showToast("success", newStatus === "approved" ? "درخواست منظور کر لی گئی ہے" : "درخواست مسترد کر دی گئی");
     } catch (err: any) {
       console.error("Status update error:", err);
-      showToast("error", "سٹیٹس تبدیل کرنے میں مسئلہ پیش آیا");
+      showToast("error", err?.message || "سٹیٹس تبدیل کرنے میں مسئلہ پیش آیا");
+    } finally {
+      setUpdatingKey(null);
     }
   };
 
@@ -673,6 +813,8 @@ export default function DashboardAdmissionsPage() {
               const status = (app.status || "pending").toLowerCase();
               const appNo = app.admission_no || app.application_no || `ADM-${app.id || idx + 1}`;
               const targetClass = app.class_apply || app.class || app.class_name || "1st";
+              const recordKey = String(app.db_id ?? app.id ?? app.admission_no ?? app.application_no ?? "");
+              const isUpdating = updatingKey === recordKey;
 
               return (
                 <div
@@ -756,14 +898,16 @@ export default function DashboardAdmissionsPage() {
                       <>
                         <button
                           onClick={() => handleStatusChange(app, "approved")}
-                          className="flex-1 py-2.5 px-3 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition-colors cursor-pointer text-center flex items-center justify-center gap-1.5"
+                          disabled={isUpdating}
+                          className="flex-1 py-2.5 px-3 text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors cursor-pointer text-center flex items-center justify-center gap-1.5"
                         >
                           <CheckCircle className="w-4 h-4" />
-                          <span>منظور کریں (Approve)</span>
+                          <span>{isUpdating ? "محفوظ ہو رہا ہے..." : "منظور کریں (Approve)"}</span>
                         </button>
                         <button
                           onClick={() => handleStatusChange(app, "rejected")}
-                          className="py-2.5 px-3 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors cursor-pointer text-center"
+                          disabled={isUpdating}
+                          className="py-2.5 px-3 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed border border-rose-200 rounded-xl transition-colors cursor-pointer text-center"
                         >
                           مسترد
                         </button>
@@ -779,7 +923,8 @@ export default function DashboardAdmissionsPage() {
                     {status === "rejected" && (
                       <button
                         onClick={() => handleStatusChange(app, "pending")}
-                        className="w-full py-2 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-700"
+                        disabled={isUpdating}
+                        className="w-full py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 border border-slate-200 rounded-xl text-center text-xs font-bold text-slate-700"
                       >
                         دوبارہ زیر غور لائیں (Reset)
                       </button>
@@ -830,6 +975,8 @@ export default function DashboardAdmissionsPage() {
                     const status = (app.status || "pending").toLowerCase();
                     const appNo = app.admission_no || app.application_no || `ADM-${app.id || idx + 1}`;
                     const targetClass = app.class_apply || app.class || app.class_name || "1st";
+                    const recordKey = String(app.db_id ?? app.id ?? app.admission_no ?? app.application_no ?? "");
+                    const isUpdating = updatingKey === recordKey;
 
                     return (
                       <tr key={app.id || idx} className="hover:bg-indigo-50/30 transition-colors">
@@ -915,14 +1062,16 @@ export default function DashboardAdmissionsPage() {
                               <>
                                 <button
                                   onClick={() => handleStatusChange(app, "approved")}
-                                  className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                                  disabled={isUpdating}
+                                  className="px-2.5 py-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-2xs transition-colors cursor-pointer"
                                   title="منظور کریں (Approve)"
                                 >
-                                  منظور کریں
+                                  {isUpdating ? "..." : "منظور کریں"}
                                 </button>
                                 <button
                                   onClick={() => handleStatusChange(app, "rejected")}
-                                  className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors cursor-pointer"
+                                  disabled={isUpdating}
+                                  className="px-2.5 py-1 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 disabled:opacity-50 disabled:cursor-not-allowed border border-rose-200 rounded-lg transition-colors cursor-pointer"
                                   title="مسترد کریں (Reject)"
                                 >
                                   مسترد
@@ -939,7 +1088,8 @@ export default function DashboardAdmissionsPage() {
                             {status === "rejected" && (
                               <button
                                 onClick={() => handleStatusChange(app, "pending")}
-                                className="text-[11px] text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                                disabled={isUpdating}
+                                className="text-[11px] text-slate-500 hover:text-slate-800 disabled:opacity-50 underline cursor-pointer"
                               >
                                 ری سیٹ
                               </button>

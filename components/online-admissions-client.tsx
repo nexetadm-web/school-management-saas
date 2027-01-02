@@ -69,6 +69,7 @@ export default function OnlineAdmissionsClient({
   const activeSchoolId = school.id || initialSchoolId || "1";
   const [apps, setApps] = useState<ApplicationItem[]>(initialApplications);
   const [refreshing, setRefreshing] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -201,20 +202,70 @@ export default function OnlineAdmissionsClient({
 
   // Approve & Enroll Handler
   const handleApproveAndEnroll = async (app: ApplicationItem) => {
+    const key = String(app.id);
+    if (updatingId === key) return;
+    setUpdatingId(key);
     try {
       const admNo = app.tracking_no || `ADM-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      let updatedCount = 0;
+      const errors: string[] = [];
 
-      // 1. Update pending student to enrolled (monthly_fee: 2500)
-      const numId = parseInt(String(app.id).replace("ADM-2026-", ""));
-      if (!isNaN(numId)) {
-        try {
-          await supabase.from("students").update({ monthly_fee: 2500 }).eq("id", numId);
-        } catch (e) {}
+      // 1. Update status in online_admissions, admissions, admission_applications
+      const { data: onlData, error: onlErr } = await supabase
+        .from("online_admissions")
+        .update({ status: "approved" })
+        .eq("tracking_no", app.id)
+        .select("id");
+      if (onlErr) errors.push(onlErr.message);
+      else if (onlData && onlData.length > 0) updatedCount += onlData.length;
+
+      if (/^\d+$/.test(String(app.id))) {
+        const { data: admData, error: admErr } = await supabase
+          .from("admissions")
+          .update({ status: "approved" })
+          .eq("id", Number(app.id))
+          .select("id");
+        if (admErr) errors.push(admErr.message);
+        else if (admData && admData.length > 0) updatedCount += admData.length;
       } else {
-        try {
+        const { data: admData, error: admErr } = await supabase
+          .from("admissions")
+          .update({ status: "approved" })
+          .or(`admission_no.eq.${app.id},application_no.eq.${app.id}`)
+          .select("id");
+        if (admErr) errors.push(admErr.message);
+        else if (admData && admData.length > 0) updatedCount += admData.length;
+      }
+
+      if (updatedCount === 0 && errors.length > 0) {
+        showToast("error", `سٹیٹس محفوظ نہ ہو سکا: ${errors.join(" | ")}`);
+        return;
+      }
+
+      // 2. Ensure student exists once in students table
+      const targetSchoolId = String(app.school_id || (activeSchoolId === "all" ? 1 : activeSchoolId));
+      const numId = parseInt(String(app.id).replace("ADM-2026-", ""));
+      if (!isNaN(numId) && String(app.id).startsWith("ADM-2026-")) {
+        await supabase.from("students").update({ monthly_fee: 2500 }).eq("id", numId);
+      } else {
+        const { data: existingStudents } = await supabase
+          .from("students")
+          .select("id, name, phone, monthly_fee")
+          .eq("school_id", targetSchoolId);
+
+        const matched = (existingStudents || []).find(
+          (s: any) =>
+            String(s.name || "").trim().toLowerCase() === app.student_name.trim().toLowerCase() &&
+            String(s.phone || "").trim() === (app.phone || "").trim()
+        );
+        if (matched) {
+          if (!matched.monthly_fee || Number(matched.monthly_fee) === 0) {
+            await supabase.from("students").update({ monthly_fee: 2500 }).eq("id", matched.id);
+          }
+        } else {
           await supabase.from("students").insert([
             {
-              school_id: activeSchoolId === "all" ? 1 : activeSchoolId,
+              school_id: targetSchoolId,
               name: app.student_name,
               father_name: app.father_name,
               class: app.class || app.desired_class || "1st",
@@ -223,19 +274,8 @@ export default function OnlineAdmissionsClient({
               roll_no: Math.floor(10 + Math.random() * 89),
             },
           ]);
-        } catch (e) {}
+        }
       }
-
-      // 2. Update status in online_admissions, admission_applications, admissions
-      try {
-        await supabase.from("online_admissions").update({ status: "approved" }).eq("tracking_no", app.id);
-      } catch (e) {}
-      try {
-        await supabase.from("admissions").update({ status: "approved" }).eq("id", app.id);
-      } catch (e) {}
-      try {
-        await supabase.from("admission_applications").update({ status: "approved" }).eq("id", app.id);
-      } catch (e) {}
 
       // 3. Update local state
       setApps((prev) =>
@@ -253,6 +293,8 @@ export default function OnlineAdmissionsClient({
       window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(whatsappMsg)}`, "_blank");
     } catch (err: any) {
       showToast("error", err.message || "داخلہ منظور کرنے میں غلطی");
+    } finally {
+      setUpdatingId(null);
     }
   };
 
@@ -260,25 +302,45 @@ export default function OnlineAdmissionsClient({
   const handleConfirmReject = async () => {
     if (!rejectModalApp) return;
     const app = rejectModalApp;
+    const key = String(app.id);
+    if (updatingId === key) return;
+    setUpdatingId(key);
     const reason = rejectReason.trim() || "سیٹیں مکمل ہو چکی ہیں";
 
     try {
-      const numId = parseInt(String(app.id).replace("ADM-2026-", ""));
-      if (!isNaN(numId)) {
-        try {
-          await supabase.from("students").delete().eq("id", numId);
-        } catch (e) {}
+      let updatedCount = 0;
+      const errors: string[] = [];
+
+      const { data: onlData, error: onlErr } = await supabase
+        .from("online_admissions")
+        .update({ status: "rejected", rejection_reason: reason })
+        .eq("tracking_no", app.id)
+        .select("id");
+      if (onlErr) errors.push(onlErr.message);
+      else if (onlData && onlData.length > 0) updatedCount += onlData.length;
+
+      if (/^\d+$/.test(String(app.id))) {
+        const { data: admData, error: admErr } = await supabase
+          .from("admissions")
+          .update({ status: "rejected" })
+          .eq("id", Number(app.id))
+          .select("id");
+        if (admErr) errors.push(admErr.message);
+        else if (admData && admData.length > 0) updatedCount += admData.length;
+      } else {
+        const { data: admData, error: admErr } = await supabase
+          .from("admissions")
+          .update({ status: "rejected" })
+          .or(`admission_no.eq.${app.id},application_no.eq.${app.id}`)
+          .select("id");
+        if (admErr) errors.push(admErr.message);
+        else if (admData && admData.length > 0) updatedCount += admData.length;
       }
 
-      try {
-        await supabase.from("online_admissions").update({ status: "rejected", rejection_reason: reason }).eq("tracking_no", app.id);
-      } catch (e) {}
-      try {
-        await supabase.from("admissions").update({ status: "rejected" }).eq("id", app.id);
-      } catch (e) {}
-      try {
-        await supabase.from("admission_applications").update({ status: "rejected", rejection_reason: reason }).eq("id", app.id);
-      } catch (e) {}
+      if (updatedCount === 0 && errors.length > 0) {
+        showToast("error", `سٹیٹس محفوظ نہ ہو سکا: ${errors.join(" | ")}`);
+        return;
+      }
 
       setApps((prev) =>
         prev.map((a) =>
@@ -296,7 +358,9 @@ export default function OnlineAdmissionsClient({
 
       window.open(`https://wa.me/${intlPhone}?text=${encodeURIComponent(whatsappMsg)}`, "_blank");
     } catch (err: any) {
-      showToast("error", "درخواست اپ ڈیٹ نہ ہو سکی");
+      showToast("error", err?.message || "درخواست اپ ڈیٹ نہ ہو سکی");
+    } finally {
+      setUpdatingId(null);
     }
   };
 
